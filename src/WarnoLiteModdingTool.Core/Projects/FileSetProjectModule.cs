@@ -15,8 +15,19 @@ public sealed class FileSetProjectModule(
         var candidates = relativeFiles
             .Select(relativePath => Path.GetFullPath(Path.Combine(layout.GameplayPath, relativePath)))
             .ToArray();
-        var existing = candidates.Where(File.Exists).ToArray();
-        var missing = candidates.Where(path => !File.Exists(path)).ToArray();
+        if (Key == "units")
+        {
+            var modern = Path.Combine(layout.GameplayPath, "TacticalUnits.ndf");
+            if (ModSources.Exists(modern))
+            {
+                if (ModSources.Exists(candidates[0]))
+                    return new(Key, DisplayName, ModuleAvailability.Unavailable,
+                        "两份战术单位文件并存，无法确定来源 / Ambiguous tactical unit files", [], []);
+                candidates[0] = modern;
+            }
+        }
+        var existing = candidates.Where(ModSources.Exists).ToArray();
+        var missing = candidates.Where(path => !ModSources.Exists(path)).ToArray();
 
         if (existing.Length < minimumFileCount)
         {

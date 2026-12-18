@@ -69,7 +69,7 @@ public sealed class TextFileSnapshot
         var root = Path.GetFullPath(projectRoot);
         var fullPath = ResolveInsideRoot(root, relativePath);
         WarnoLiteModdingTool.Core.Projects.ProjectReadScope.Track(fullPath);
-        if (!File.Exists(fullPath))
+        if (!ModSources.Exists(fullPath))
         {
             if (!allowMissing)
             {
@@ -90,7 +90,7 @@ public sealed class TextFileSnapshot
         }
 
         var bytes = WarnoLiteModdingTool.Core.Projects.ProjectReadScope.ReadAllBytes(fullPath);
-        if(kind==FormalTextFileKind.Binary) return new TextFileSnapshot(root,relativePath,fullPath,kind,true,bytes,string.Empty,StrictUtf8NoBom,[],File.GetLastWriteTimeUtc(fullPath));
+        if(kind==FormalTextFileKind.Binary) return new TextFileSnapshot(root,relativePath,fullPath,kind,true,bytes,string.Empty,StrictUtf8NoBom,[],File.Exists(fullPath) ? File.GetLastWriteTimeUtc(fullPath) : null);
         Encoding encoding;
         byte[] preamble;
         int contentOffset;
@@ -154,7 +154,7 @@ public sealed class TextFileSnapshot
             text,
             encoding,
             preamble,
-            File.GetLastWriteTimeUtc(fullPath));
+            File.Exists(fullPath) ? File.GetLastWriteTimeUtc(fullPath) : null);
     }
 
     public byte[] Encode(string text)

@@ -9,7 +9,7 @@ public static class SourceFingerprint
 {
     public static byte[]? File(string path)
     {
-        if (!System.IO.File.Exists(path)) return null;
+        if (!System.IO.File.Exists(path)) return ModSources.Inherited(path) ? Bytes(ModSources.ReadAllBytes(path)) : null;
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.SequentialScan);
         return SHA256.HashData(stream);
     }

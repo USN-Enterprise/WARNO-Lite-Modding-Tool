@@ -39,8 +39,8 @@ public sealed class WeaponFieldViewModel : ObservableObject
     public string Label => Field.Definition.Label + (Field.Definition.Suffix ?? string.Empty);
     public string Section => Field.Definition.Section;
     public string Group => Field.Definition.Group;
-    public string Hint => Field.Definition.FieldName == "IsFireAndForget" ? "开启或关闭后请核对专业模式的弹药说明标签；不自动猜测manual、semiAuto或F&F。" : Field.Definition.Hint;
-    public string OriginalParameter => Field.Definition.Owner is WeaponFieldOwner.MountedWeapon or WeaponFieldOwner.Turret || Field.Definition.Key.StartsWith("weapon.salves.", StringComparison.Ordinal) ? Field.Location.FieldPath : Field.Definition.FieldName +
+    public string Hint => MountDisplay.IsDisplay(Field) ? (Localisation.UiText.Current.English ? "Applies to the selected mounts." : "只修改指定范围的武器挂载。") : Field.EntityMotion ? (Localisation.UiText.Current.English ? "Updates the default and uncontrollable configurations on the missile entity." : "仅修改导弹实体的默认与失控配置。") : Field.Definition.FieldName == "IsFireAndForget" ? "开启或关闭后请核对专业模式的弹药说明标签；不自动猜测manual、semiAuto或F&F。" : Field.Definition.Hint;
+    public string OriginalParameter => Field.EntityMotion ? MissileMotion.EntityField(Field.Key) : MountDisplay.IsDisplay(Field) ? Field.Definition.FieldName : Field.Definition.Owner is WeaponFieldOwner.MountedWeapon or WeaponFieldOwner.Turret || Field.Definition.Key.StartsWith("weapon.salves.", StringComparison.Ordinal) ? Field.Location.FieldPath : Field.Definition.FieldName +
         (Field.Definition.MapKey is null ? "" : "[" + Field.Definition.MapKey + "]") +
         (Field.Definition.ArgumentName is null ? "" : "." + Field.Definition.ArgumentName);
     public string FieldPath => Field.Location.FieldPath;
@@ -53,7 +53,7 @@ public sealed class WeaponFieldViewModel : ObservableObject
     public IReadOnlyList<ReferenceChoice> ReferenceChoices => _referenceChoices ??= Choices.Select(v =>
     {
         var label = v;
-        if (Field.Definition.FieldName == "WeaponDescriptionToken")
+        if (Field.Definition.FieldName is "WeaponDescriptionToken" or "Caliber" or "TypeCategoryName")
             label = LocalisationCatalog?.TryResolve(v, out var custom) == true ? custom : Core.Localisation.VanillaNames.Lookup("UNITS", v, Localisation.UiText.Current.English ? "US" : "SC") ?? v;
         return new ReferenceChoice(v, label, label == v ? v : v + " · " + label);
     }).ToArray();

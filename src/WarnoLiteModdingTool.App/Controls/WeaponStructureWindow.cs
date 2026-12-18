@@ -197,7 +197,11 @@ public sealed class WeaponStructureWindow : Window
             if (mountValues.TryGetValue(def.FieldName, out var raw) && WeaponValueConverter.TryRead(def, raw, out var value)) fields.Add(new(def, captured.Weapon.Name, "TMountedWeaponDescriptor", value, raw, new(captured.Weapon.File, def.FieldName, 0, 0, 1), def.ValueKind == WeaponValueKind.Reference ? _data.Ammunition.Select(a => a.Name).ToArray() : []));
         var boxValue = captured.Boxes[row.Box].ToString(System.Globalization.CultureInfo.InvariantCulture);
         fields.Add(new(WeaponFieldDefinitions.Salves(0), captured.Weapon.Name, "TWeaponManagerModuleDescriptor", boxValue, boxValue, new(captured.Weapon.File, "Salves", 0, 0, 1), []));
-        var ammo = _data.Ammo(row.Ammo); if (ammo is not null) fields.AddRange(ammo.Fields);
+        var ammo = _data.Ammo(row.Ammo); if (ammo is not null) fields.AddRange(ammo.Fields.Select(f => !f.EntityMotion ? f : f with
+        {
+            State = WeaponFieldState.Unavailable,
+            Reason = UiText.Current.English ? "Apply the slot plan, then edit motion in Weapons." : "请先应用槽位草稿，再到武器页修改导弹运动。"
+        }));
         string? group = null;
         foreach (var f in fields.Where(f => AmmoProfessional.Visible(f, Advanced.EditorMode.IsAdvanced)))
         {
@@ -224,7 +228,7 @@ public sealed class WeaponStructureWindow : Window
                         if (!next.AmmoFields.ContainsKey(row.Id)) next.AmmoFields[row.Id] = [];
                         next.AmmoFields[row.Id][f.Key] = value;
                         var a = _data.Ammo(row.Ammo)!;
-                        next.AmmoBaselines.TryAdd(a.Name, File.ReadAllText(a.Source.SourceFile).Substring(a.Source.CharacterOffset, a.Source.CharacterLength));
+                        next.AmmoBaselines.TryAdd(a.Name, WarnoLiteModdingTool.Core.Projects.ModSources.ReadAllText(a.Source.SourceFile).Substring(a.Source.CharacterOffset, a.Source.CharacterLength));
                     }
                     await SaveAsync(next); editor.MarkPersisted(null, value, UiText.T("草稿已保存"));
                     if (f.Definition.Owner == WeaponFieldOwner.MountedWeapon && f.Definition.FieldName == "Ammunition")

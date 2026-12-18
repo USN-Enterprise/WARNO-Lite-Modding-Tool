@@ -33,7 +33,7 @@ public static class MissileRepairPlanner
         files.Add(UnitApplyPlanner.ToWriteChange(log, UnitApplyPlanner.BuildApplyLog(backup, now, operations, files, messages), ["写入本次应用记录"]));
         var dependencies = new Dictionary<string, byte[]>(analysis.Dependencies, StringComparer.OrdinalIgnoreCase);
         var history = Path.Combine(root, UnitCreationHistory.LedgerPath);
-        dependencies[UnitCreationHistory.LedgerPath] = File.Exists(history) ? File.ReadAllBytes(history) : [];
+        dependencies[UnitCreationHistory.LedgerPath] = ModSources.Exists(history) ? ModSources.ReadAllBytes(history) : [];
         var preview = new ApplyPreview(root, backup, now, operations, files, messages) { FullNdfReview = true, UnitReadDependencies = dependencies, DraftReview = saved.ToArray() };
         VerifyInputs(preview, token);
         return preview;
@@ -49,7 +49,7 @@ public static class MissileRepairPlanner
         {
             token.ThrowIfCancellationRequested();
             var path = TextFileSnapshot.ResolveInsideRoot(preview.ProjectRoot, pair.Key);
-            if (!(File.Exists(path) ? File.ReadAllBytes(path) : Array.Empty<byte>()).AsSpan().SequenceEqual(pair.Value))
+            if (!(ModSources.Exists(path) ? ModSources.ReadAllBytes(path) : Array.Empty<byte>()).AsSpan().SequenceEqual(pair.Value))
                 throw new TransactionValidationException("预览后内容已变化，请重新预览 / Content changed; preview again: " + pair.Key);
         }
     }

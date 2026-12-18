@@ -12,6 +12,9 @@ public static class WeaponValueConverter
         display = string.Empty;
         switch (definition.ValueKind)
         {
+            case WeaponValueKind.Text when MountDisplay.IsName(definition.Key):
+                display = NdfSyntaxDocument.Unquote(raw);
+                return raw.Length >= 2 && raw[0] is '\'' or '"' && raw[^1] == raw[0];
             case WeaponValueKind.CatalogChoice:
                 display = NdfSyntaxDocument.Unquote(raw);
                 return Regex.IsMatch(raw, @"^(?:'[^'\r\n]*'|""[^""\r\n]*""|[$~/A-Za-z_][$~/A-Za-z0-9_.-]*)$");
@@ -50,6 +53,10 @@ public static class WeaponValueConverter
         if (!field.CanEdit) { error = field.Reason; return false; }
         switch (field.Definition.ValueKind)
         {
+            case WeaponValueKind.Text when MountDisplay.IsName(field.Key):
+                if (normalized.Length == 0 || normalized.Any(char.IsControl)) { error = "请输入单行名称 / Enter a single-line name"; return false; }
+                raw = normalized;
+                return true;
             case WeaponValueKind.CatalogChoice:
                 var selected = field.Choices.FirstOrDefault(c => NdfSyntaxDocument.Unquote(c) == input.Trim());
                 if (selected is null) { error = "请选择当前 Mod 的有效候选"; return false; }

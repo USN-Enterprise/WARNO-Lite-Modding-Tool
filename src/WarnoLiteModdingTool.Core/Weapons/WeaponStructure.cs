@@ -169,7 +169,7 @@ public static class WeaponStructure
             if (!state.Boxes.TryGetValue(row.Box, out var n) || n < 0) throw WeaponStructureSyntax.Error("弹药箱库存无效");
             var values = WeaponStructureSyntax.Values(row.Body, "TMountedWeaponDescriptor", EditableMountFields);
             if (values.TryGetValue("NbWeapons", out var count) && (!int.TryParse(count, out var c) || c < 0)) throw WeaponStructureSyntax.Error("武器数量无效");
-            if (values.TryGetValue("HideInInterface", out var hidden) && hidden is not ("True" or "False")) throw WeaponStructureSyntax.Error("隐藏设置无效");
+            if (values.TryGetValue("HideInInterface", out var hidden) && hidden is not ("True" or "False" or "true" or "false")) throw WeaponStructureSyntax.Error("隐藏设置无效");
         }
         foreach (var fields in state.Fields)
             if (!rows.Any(r => r.Id == fields.Key) || fields.Value.Keys.Any(k => !EditableMountFields.Contains(k))) throw WeaponStructureSyntax.Error("挂载字段目标无效");

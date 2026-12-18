@@ -6,7 +6,7 @@ namespace WarnoLiteModdingTool.Core.Weapons;
 
 public static class AmmoReferenceCatalog
 {
-    public sealed record Missile(string File, string Name, bool Exported);
+    public sealed record Missile(string File, string Name, bool Exported, NdfObjectInfo Source);
     // Definitions belong to the chosen Mod. No stock archive/runtime fallback.
     public static bool HasDefinitions(string text) => text.Contains("TUIResourceTexture_Common", StringComparison.Ordinal)
         || text.Contains("TMimeticWorldHappeningRegistration", StringComparison.Ordinal) || text.Contains("MinMax_", StringComparison.Ordinal)
@@ -38,7 +38,7 @@ public static class AmmoReferenceCatalog
                 {
                     var body = new NdfSyntaxDocument(text, obj.CharacterOffset, obj.CharacterLength);
                     if (body.FindConstructors("TGuidedMissileModuleDescriptor").Count == 1 && body.FindConstructors("TGuidedMissileMovementModuleDescriptor").Count == 1)
-                        missileObjects.Add(new(path, obj.Name, body.Tokens[0].Text == "export"));
+                        missileObjects.Add(new(path, obj.Name, body.Tokens[0].Text == "export", obj));
                 }
             }
             if (impact) impacts.AddRange(AmmoProfessionalValidation.ImpactKeys(doc));

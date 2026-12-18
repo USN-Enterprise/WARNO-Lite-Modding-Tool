@@ -46,8 +46,8 @@ public sealed class ProjectReadScope
         path = Path.GetFullPath(path);
         _sources.Remove(path); _observed.Remove(path); ChangedFiles.Add(path);
     }
-    public static byte[] ReadAllBytes(string path) => Current?.Read(path).Bytes ?? File.ReadAllBytes(path);
-    public static string ReadAllText(string path) => Current?.Read(path).Text ?? File.ReadAllText(path);
+    public static byte[] ReadAllBytes(string path) => Current?.Read(path).Bytes ?? ModSources.ReadAllBytes(path);
+    public static string ReadAllText(string path) => Current?.Read(path).Text ?? ModSources.ReadAllText(path);
     public static void Track(string path)
     {
         if (Current is not { } scope) return;
@@ -122,7 +122,7 @@ public sealed class ProjectReadScope
             _dependencies?.Add(path);
             if (_sources.TryGetValue(path, out var source)) return source;
             var stamp = Observe(path);
-            var bytes = File.ReadAllBytes(path);
+            var bytes = ModSources.ReadAllBytes(path);
             if (Inspect(path) != stamp) throw new IOException("读取期间源文件发生变化：" + path);
             using var reader = new StreamReader(new MemoryStream(bytes), Encoding.UTF8, true);
             source = new(stamp, bytes, reader.ReadToEnd());
@@ -133,7 +133,9 @@ public sealed class ProjectReadScope
     private static Stamp Inspect(string path)
     {
         var file = new FileInfo(path);
-        return file.Exists ? new(true, file.Length, file.LastWriteTimeUtc.Ticks) : new(false, 0, 0);
+        if (file.Exists) return new(true, file.Length, file.LastWriteTimeUtc.Ticks);
+        var inherited = ModSources.Stamp(path);
+        return new(false, inherited.Size, inherited.Stamp);
     }
     private sealed record Stamp(bool Exists, long Length, long Modified);
     private sealed record Source(Stamp Stamp, byte[] Bytes, string Text);

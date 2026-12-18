@@ -43,6 +43,16 @@ public static class BusinessSourceTargets
                     text => SourceNavigation.Mount(text, weapon.Name, weapon.Source.TypeName, mount.Mount.AmmoName, mount.Mount.AmmoBoxIndex), true)];
             case WeaponFieldViewModel field:
                 var f = field.Field;
+                if (f.EntityMotion && field.MissileEntity is {} entity)
+                {
+                    var member = MissileMotion.EntityField(f.Key);
+                    return [new(entity.RelativeSourceFile, entity.Name + " · " + member, text =>
+                        SourceNavigation.Fields(text, entity.Name, entity.TypeName, (doc, _) =>
+                            doc.FindConstructors("TGuidedMissileMovementModuleDescriptor")
+                                .SelectMany(m => new[] { "DefaultConfig","UncontrollableConfig" }.SelectMany(k => doc.FindDirectAssignments(m,k)))
+                                .SelectMany(v => doc.FindConstructors("TGuidedMissileMovementConfigDescriptor",v))
+                                .SelectMany(c => doc.FindDirectAssignments(c,member)),member),true)];
+                }
                 var selectedMount = main.WeaponWorkspace?.SelectedMount?.Mount;
                 var locations = new List<BusinessSourceTarget> { new(f.Location.RelativeSourceFile, f.Location.FieldPath,
                     text => SourceNavigation.WeaponField(text, f.OwnerObjectName, f.OwnerObjectType, f.Definition, selectedMount), true) };

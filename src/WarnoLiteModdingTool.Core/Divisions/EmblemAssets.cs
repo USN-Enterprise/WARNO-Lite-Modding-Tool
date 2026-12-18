@@ -11,8 +11,8 @@ public static class EmblemAssets
     public static string FindDeclaration(string root,string currentKey)
     {
         var directory=Path.Combine(root,"GameData","Generated","UserInterface","Textures");
-        var paths=Directory.Exists(directory)?Directory.EnumerateFiles(directory,"*.ndf",SearchOption.AllDirectories):[];
-        var matches=paths.Where(p=>new NdfTopLevelScanner().Scan(File.ReadAllText(p),p,"textures",root).Objects.Any(o=>o.Name==currentKey&&o.TypeName=="TUIResourceTexture_Common")).ToArray();
+        var paths=ModSources.Ndf(directory);
+        var matches=paths.Where(p=>new NdfTopLevelScanner().Scan(ModSources.ReadAllText(p),p,"textures",root).Objects.Any(o=>o.Name==currentKey&&o.TypeName=="TUIResourceTexture_Common")).ToArray();
         if(matches.Length!=1)throw new InvalidDataException("无法唯一定位当前师徽纹理声明文件");
         return Path.GetRelativePath(root,matches[0]).Replace('\\','/');
     }
@@ -28,8 +28,8 @@ public static class EmblemAssets
         var decl=TextFileSnapshot.Load(root,a.DeclarationPath,FormalTextFileKind.Ndf);
         if(!a.DeclarationPath.Replace('\\','/').StartsWith("GameData/Generated/UserInterface/Textures/",StringComparison.Ordinal))throw new TransactionValidationException("师徽声明目录无效");
         var prior=files.SingleOrDefault(f=>f.RelativePath.Equals(a.DeclarationPath,StringComparison.OrdinalIgnoreCase));var text=prior is null?decl.Text:Encoding.UTF8.GetString(prior.CandidateBytes);
-        foreach(var path in Directory.EnumerateFiles(Path.Combine(root,"GameData"),"*.ndf",SearchOption.AllDirectories))
-            if(Regex.IsMatch(File.ReadAllText(path),@"\b"+Regex.Escape(a.Key)+@"\s+is\b"))throw new TransactionValidationException("师徽资源标识已存在，请重新导入");
+        foreach(var path in ModSources.Ndf(Path.Combine(root,"GameData")))
+            if(Regex.IsMatch(ModSources.ReadAllText(path),@"\b"+Regex.Escape(a.Key)+@"\s+is\b"))throw new TransactionValidationException("师徽资源标识已存在，请重新导入");
         if(Regex.IsMatch(text,@"\b"+Regex.Escape(a.Key)+@"\s+is\b"))throw new TransactionValidationException("同批师徽标识重复");
         var relative="GameData/Assets/2D/Interface/UseOutGame/Division/Emblem/"+a.Key+".png";
         var snap=TextFileSnapshot.Load(root,relative,FormalTextFileKind.Binary,true);

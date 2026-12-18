@@ -37,10 +37,29 @@ public sealed class RuleWorkspace(string root, IReadOnlyList<RuleGroup> groups)
     {
         var sources = new Dictionary<string,string>();
         var groups = new List<RuleGroup>();
-        foreach (var definition in RuleCatalog.All)
+        foreach (var original in RuleCatalog.All)
         {
+            var definition = original;
             try
             {
+                var modern = RuleCatalog.Modern(original);
+                if (modern != original && ModSources.Exists(Path.Combine(root, modern.RelativePath)))
+                {
+                    bool HasField(RuleDefinition location)
+                    {
+                        var path = Path.Combine(root,location.RelativePath);
+                        if (!ModSources.Exists(path)) return false;
+                        if (!sources.TryGetValue(location.RelativePath, out var text))
+                            sources[location.RelativePath] = text = TextFileSnapshot.Load(root, location.RelativePath, FormalTextFileKind.Ndf).Text;
+                        var doc = new NdfSyntaxDocument(text);
+                        return doc.FindConstructors(location.Constructor).Any(c => location.Fields.Split(';').Any(f => doc.FindDirectAssignments(c,f).Count > 0));
+                    }
+                    if (HasField(modern))
+                    {
+                        if (HasField(original)) throw new InvalidDataException("新旧规则同时存在 / Ambiguous rule locations");
+                        definition = modern;
+                    }
+                }
                 if(definition.Number==AirLayout.Number){groups.Add(AirLayout.Read(root,definition));continue;}
                 if (!sources.TryGetValue(definition.RelativePath, out var source))
                 {
@@ -68,6 +87,8 @@ public sealed class RuleWorkspace(string root, IReadOnlyList<RuleGroup> groups)
             if (definition.Number == 55 && doc.FindConstructors(definition.Constructor).Count != 1)
                 throw new InvalidDataException("距离比例尺需要唯一的距离单位初始化结构");
             var span = Locate(doc, definition.Constructor, field);
+            if (definition.Number == 55 && doc.Raw(span) == "~/LBUToGRUConversionFactor")
+                span = Locate(doc, "", field);
             if (definition.Number == 55 && !decimal.TryParse(doc.Raw(span), NumberStyles.Float, CultureInfo.InvariantCulture, out _))
                 throw new InvalidDataException("距离比例尺不是直接数值，无法安全修改");
             if (definition.MapKey is {} mapKey)

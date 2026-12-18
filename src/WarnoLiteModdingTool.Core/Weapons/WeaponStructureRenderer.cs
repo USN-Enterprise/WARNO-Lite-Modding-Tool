@@ -7,7 +7,7 @@ namespace WarnoLiteModdingTool.Core.Weapons;
 public static class WeaponStructureRenderer
 {
     /// <summary>Ordinary parameter candidates are composed first; anchors still refer to the unchanged original topology.</summary>
-    public static string Render(WeaponStructureState state, string candidate, IReadOnlyDictionary<string, string>? ammoOverrides = null)
+    public static string Render(WeaponStructureState state, string candidate, IReadOnlyDictionary<string, string>? ammoOverrides = null, WeaponWorkspaceData? data = null)
     {
         var original = new WeaponStructureSyntax(state.Weapon.Body); var current = new WeaponStructureSyntax(candidate);
         if (original.Boxes.Count != current.Boxes.Count || !original.Turrets.Select(t => (t.Type, t.Mounts.Count)).SequenceEqual(current.Turrets.Select(t => (t.Type, t.Mounts.Count))))
@@ -34,6 +34,19 @@ public static class WeaponStructureRenderer
                             throw WeaponStructureSyntax.Error("结构与参数草稿目标冲突：" + id + " · " + f.Key);
                 }
                 body = WeaponStructureSyntax.Set(body, "TMountedWeaponDescriptor", fields);
+            }
+            if (data is not null)
+            {
+                var source = added.TryGetValue(id, out var addition)
+                    ? new WeaponStructureSyntax(addition.Source.Body).Mounts.Single(m => m.Id == addition.SourceMount)
+                    : original.Mounts.Single(m => m.Id == id);
+                var targetAmmo = NdfSyntaxDocument.Leaf(WeaponStructureSyntax.Values(body, "TMountedWeaponDescriptor", ["Ammunition"])["Ammunition"]);
+                if (targetAmmo != NdfSyntaxDocument.Leaf(source.Ammo) && MountDisplay.Donor(data, targetAmmo) is {} donor)
+                {
+                    var existing = WeaponStructureSyntax.Values(body, "TMountedWeaponDescriptor", donor.Keys);
+                    var common = donor.Where(p => existing.ContainsKey(p.Key)).ToDictionary(p => p.Key, p => p.Value);
+                    if (common.Count > 0) body = WeaponStructureSyntax.Set(body, "TMountedWeaponDescriptor", common);
+                }
             }
             var replacements = new Dictionary<string, string> { ["AmmoBoxIndex"] = WeaponStructureSyntax.Int(mapping[box]) };
             if (ammoOverrides?.TryGetValue(id, out var ammo) == true) replacements["Ammunition"] = ammo;

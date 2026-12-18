@@ -63,8 +63,8 @@ public sealed class ExperienceWorkspace
     {
         var result = new ExperienceWorkspace(root);
         var directory = Path.Combine(root, "GameData");
-        if (!Directory.Exists(directory)) return result;
-        var paths = Directory.EnumerateFiles(directory, "*.ndf", SearchOption.AllDirectories)
+
+        var paths = ModSources.Ndf(directory)
             .Select(p => Path.GetRelativePath(root, p).Replace('\\', '/'))
             .Concat(candidates?.Keys.Where(p => p.StartsWith("GameData/", StringComparison.OrdinalIgnoreCase)) ?? [])
             .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal).ToArray();

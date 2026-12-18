@@ -69,7 +69,7 @@ public sealed partial class AmmoWorkspaceViewModel : ObservableObject
     private void RebuildSections()
     {
         FieldSections.Clear();
-        foreach (var section in FieldSectionBuilder.Build(Fields.Where(f => (Localisation.UiText.T(f.Label) + " " + f.OriginalParameter + " " + f.Label).Contains(FieldSearch, StringComparison.OrdinalIgnoreCase)), f => f.Section, f => f.Group)) FieldSections.Add(section);
+        foreach (var section in FieldSectionBuilder.Build(Fields.Where(f => (Localisation.UiText.T(f.Label) + " " + f.OriginalParameter + " " + f.FieldPath + " " + f.Label).Contains(FieldSearch, StringComparison.OrdinalIgnoreCase)), f => f.Section, f => f.Group)) FieldSections.Add(section);
     }
 
     public ObservableCollection<FieldSectionViewModel<WeaponFieldViewModel>> FieldSections { get; }
@@ -108,6 +108,7 @@ public sealed partial class AmmoWorkspaceViewModel : ObservableObject
 
     public string ImpactText => SelectedAmmo is null
         ? "尚未选择 Ammo"
+        : Localisation.UiText.Current.English ? $"All references · {SelectedAmmo.WeaponCount} weapons / {SelectedAmmo.UnitCount} units"
         : $"全部引用修改 · {SelectedAmmo.WeaponCount} 个 Weapon / {SelectedAmmo.UnitCount} 个 Unit";
 
     public string SourceText => SelectedAmmo?.RelativeSourceFile ?? "—";
@@ -250,7 +251,7 @@ public sealed partial class AmmoWorkspaceViewModel : ObservableObject
         RefreshFilter();
         _feedback.Refresh(Fields, _data, _draftStore.Operations);
         _transactions.RefreshExternalDraftState();
-        _setStatus($"Ammo 草稿已保存 · {_draftStore.Operations.Count} 项 · 正式 Mod 文件未改变");
+        _setStatus(Localisation.UiText.Current.English ? $"Saved {_draftStore.Operations.Count} drafts. Mod files unchanged." : $"Ammo 草稿已保存 · {_draftStore.Operations.Count} 项 · 正式 Mod 文件未改变");
     }
 
     private void RebuildFields()

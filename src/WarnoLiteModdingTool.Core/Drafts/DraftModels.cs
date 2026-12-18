@@ -5,6 +5,7 @@ public sealed record DraftDocument(
     DateTimeOffset UpdatedUtc,
     IReadOnlyList<DraftOperation> Operations)
 {
+    public string? TemplateDigest { get; init; }
     public static DraftDocument Empty { get; } = new(1, DateTimeOffset.MinValue, []);
 }
 

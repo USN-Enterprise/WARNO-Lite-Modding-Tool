@@ -17,15 +17,15 @@
                             <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="12,10">
                                 <StackPanel>
                                     <TextBox Text="{Binding WeaponWorkspace.UnitSearchText, UpdateSourceTrigger=PropertyChanged}" ToolTip="{l:Loc Key='按显示名或内部名的任意片段搜索 Unit'}" /><controls:FacetFilter Tag="weapon" Rows="{Binding WeaponWorkspace.FilterRows}" FilterChanged="WorkspaceFilter_Changed"/>
-                                    <DockPanel Margin="0,7,0,0">
-                                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-                                            <Button x:Name="WeaponSelectAllButton" Content="{l:Loc Key='全选当前筛选'}" Style="{StaticResource SecondaryButton}" Padding="8,5" Click="SelectVisibleWeaponScope_Click" />
-                                            <Button x:Name="WeaponClearSelectionButton" Content="{l:Loc Key='清空选择'}" Style="{StaticResource SecondaryButton}" Padding="8,5" Margin="7,0,0,0" Click="ClearWeaponScopeSelection_Click" />
-                                        </StackPanel>
+                                    <StackPanel Margin="0,7,0,0">
+                                        <WrapPanel Margin="0,0,0,4">
+                                            <Button x:Name="WeaponSelectAllButton" Style="{StaticResource SecondaryButton}" Padding="8,5" Click="SelectVisibleWeaponScope_Click"><TextBlock Text="{l:Loc Key='全选当前筛选'}" /></Button>
+                                            <Button x:Name="WeaponClearSelectionButton" Style="{StaticResource SecondaryButton}" Padding="8,5" Margin="7,0,0,0" Click="ClearWeaponScopeSelection_Click"><TextBlock Text="{l:Loc Key='清空选择'}" /></Button>
+                                        </WrapPanel>
                                         <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource MutedTextBrush}" FontSize="10">
                                             <Run Text="{l:Loc Key='已选 '}" /><Run Text="{Binding WeaponWorkspace.WeaponScopeSelectedCount, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="{l:Loc Key=' 个'}" />
                                         </TextBlock>
-                                    </DockPanel>
+                                    </StackPanel>
                                 </StackPanel>
                             </Border>
                         <DataGrid Grid.Row="1" ItemsSource="{Binding WeaponWorkspace.UnitsView}" SelectedItem="{Binding WeaponWorkspace.SelectedUnit}"
@@ -64,14 +64,16 @@
                                     <TextBlock Text="{l:Loc Key='添加、删除、移植与批量；新槽参数可在编辑器中继续调整。'}" TextWrapping="Wrap" FontSize="10" Foreground="{DynamicResource MutedTextBrush}" Margin="0,5,0,0" />
 
                                     <TextBlock Text="{l:Loc Key='修改作用域'}" Foreground="{DynamicResource MutedTextBrush}" FontSize="10" Margin="0,12,0,4" />
-                                    <ComboBox ItemsSource="{Binding WeaponWorkspace.VisibleScopeOptions}" SelectedItem="{Binding WeaponWorkspace.SelectedScope}" />
+                                    <ComboBox ItemsSource="{Binding WeaponWorkspace.VisibleScopeOptions}" SelectedItem="{Binding WeaponWorkspace.SelectedScope}">
+                                        <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{l:LocalizedBinding Path=.}" /></DataTemplate></ComboBox.ItemTemplate>
+                                    </ComboBox>
                                     <TextBlock Text="{l:LocalizedBinding Path=WeaponWorkspace.SelectedUnitsText}" FontSize="10" Foreground="{DynamicResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,5,0,0" />
 
                                     <Border Background="{DynamicResource WarningBackgroundBrush}" BorderBrush="{DynamicResource WarningBorderBrush}" BorderThickness="1" CornerRadius="7" Padding="9" Margin="0,12,0,0">
                                         <StackPanel>
                                             <TextBlock Text="{l:Loc Key='共享影响'}" FontWeight="SemiBold" FontSize="11" />
-                                            <TextBlock Text="{Binding WeaponWorkspace.ImpactText}" FontSize="10" TextWrapping="Wrap" Margin="0,3,0,0" />
-                                            <TextBlock Text="{Binding WeaponWorkspace.TotalAmmoText}" FontSize="10" TextWrapping="Wrap" Margin="0,3,0,0" />
+                                            <TextBlock Text="{l:LocalizedBinding Path=WeaponWorkspace.ImpactText}" FontSize="10" TextWrapping="Wrap" Margin="0,3,0,0" />
+                                            <TextBlock Text="{l:LocalizedBinding Path=WeaponWorkspace.TotalAmmoText}" FontSize="10" TextWrapping="Wrap" Margin="0,3,0,0" />
                                         </StackPanel>
                                     </Border>
 
@@ -137,10 +139,10 @@
                                     <Border Background="{DynamicResource InfoBackgroundBrush}" BorderBrush="{DynamicResource InfoBorderBrush}" BorderThickness="1" CornerRadius="7" Padding="10" Margin="0,5,0,0">
                                         <StackPanel>
                                             <TextBlock FontWeight="SemiBold"><Run Text="{l:Loc Key='统一事务中心 · 草稿 '}" /><Run Text="{Binding UnitWorkspace.DraftCount, Mode=OneWay}" /><Run Text="{l:Loc Key=' 项'}" /></TextBlock>
-                                            <StackPanel Orientation="Horizontal" Margin="0,7,0,0">
-                                                <Button Content="{l:Loc Key='预览并应用全部'}" Style="{StaticResource PrimaryButton}" Padding="10,6" IsEnabled="{Binding UnitWorkspace.CanApply}" Click="PreviewApply_Click" />
-                                                <Button Content="{l:Loc Key='清空全部草稿'}" Style="{StaticResource SecondaryButton}" Padding="9,5" Margin="7,0,0,0" IsEnabled="{Binding UnitWorkspace.CanClearDrafts}" Click="ClearDrafts_Click" />
-                                            </StackPanel>
+                                            <WrapPanel Orientation="Horizontal" Margin="0,7,0,0">
+                                                <Button Style="{StaticResource PrimaryButton}" MinWidth="150" Padding="10,6" IsEnabled="{Binding UnitWorkspace.CanApply}" Click="PreviewApply_Click"><TextBlock Text="{l:Loc Key='预览并应用全部'}" /></Button>
+                                                <Button Style="{StaticResource SecondaryButton}" MinWidth="120" Padding="9,6" Margin="7,0,0,0" IsEnabled="{Binding UnitWorkspace.CanClearDrafts}" Click="ClearDrafts_Click"><TextBlock Text="{l:Loc Key='清空全部草稿'}" /></Button>
+                                            </WrapPanel>
                                         </StackPanel>
                                     </Border>
                                 </StackPanel>

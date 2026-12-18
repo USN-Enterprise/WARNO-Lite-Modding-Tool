@@ -27,6 +27,7 @@ public sealed record ApplyPreview(
     IReadOnlyList<PlannedFileChange> Files,
     IReadOnlyList<string> ValidationMessages)
 {
+    public string? TemplateDigest { get; init; }
     public string[] ObservedFiles { get; init; } = [];
     public Dictionary<string, byte[]?>? SourceSnapshot { get; init; }
     public string[] SourceCatalogErrors { get; init; } = [];

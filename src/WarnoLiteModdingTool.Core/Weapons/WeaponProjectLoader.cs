@@ -114,6 +114,13 @@ public sealed class WeaponProjectLoader
         if (ammo.Count > 0)
             foreach (var catalog in AmmoReferenceCatalog.Load(context.Layout.RootPath, cancellationToken, out catalogFiles, out missileCatalog)) catalogs[catalog.Key] = catalog.Value;
         var choicePool = new Projects.ChoicePool();
+        var modern = ModSources.Exists(Path.Combine(context.Layout.GameplayPath, "TacticalUnits.ndf")) ||
+            sources.Values.Any(s => s.Contains("TMountedWeaponDescriptor") && s.Contains("TypeCategoryName"));
+        var entityMode = ammo.Any(a => MissileMotion.Guided(a) && a.Field("ammo.speed.projectile") is null &&
+            a.Field("ammo.speed.acceleration")?.State != WeaponFieldState.Declared);
+        var noNumberFlag = (modern || entityMode) && !ammo.Any(a => a.Field("ammo.pro.AffecteParNombre")?.State == WeaponFieldState.Declared);
+        var entities = missileCatalog.ToLookup(m => m.Name);
+        var entityFiles = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < ammo.Count; i++)
         {
             var a = ammo[i];
@@ -129,7 +136,56 @@ public sealed class WeaponProjectLoader
                 return f with { Choices = choicePool.Intern(choices), State = f.IsMissing && choices.Length == 0 && f.Key != DamageDistance.ReferenceKey ? WeaponFieldState.Unavailable : f.State,
                     Reason = f.IsMissing && choices.Length == 0 && f.Key != DamageDistance.ReferenceKey ? "当前Mod没有可用候选，保留未声明" : f.Reason };
             }
-            ammo[i] = new AmmoRecord(a.Source, a.Fields.Select(WithChoices).ToArray())
+            var editable = a.Fields.Select(WithChoices).ToList();
+            if (modern || entityMode)
+            {
+                for (int j = 0; j < editable.Count; j++)
+                {
+                    var field = editable[j];
+                    if (field.IsMissing && (modern && field.Definition.FieldName is "InterfaceWeaponTexture" or "WeaponDescriptionToken"
+                        || noNumberFlag && field.Definition.FieldName == "AffecteParNombre"))
+                        editable[j] = field with { State = WeaponFieldState.Unavailable, Reason = "当前结构不补建此字段 / Not declared in this layout" };
+                }
+            }
+            if (MissileMotion.Guided(a) && a.Field("ammo.speed.projectile") is null &&
+                a.Field("ammo.speed.acceleration")?.State != WeaponFieldState.Declared)
+            {
+                editable.RemoveAll(f => MissileMotion.IsParameter(f.Key));
+                var raw = a.Field(MissileMotion.ReferenceKey)?.RawValue ?? "";
+                var matches = entities[NdfSyntaxDocument.Leaf(raw)].ToArray();
+                var home = a.Source.RelativeSourceFile.Replace('\\','/');
+                var ammoDoc = new NdfSyntaxDocument(sources[a.Source.SourceFile], a.Source.CharacterOffset, a.Source.CharacterLength);
+                var owner = ammoDoc.FindConstructors(a.Source.TypeName).Single();
+                if (matches.Length == 1 && raw == "~/" + matches[0].Name &&
+                    (matches[0].File.Equals(home, StringComparison.OrdinalIgnoreCase) || matches[0].Exported &&
+                    string.Equals(Path.GetDirectoryName(home), Path.GetDirectoryName(matches[0].File), StringComparison.OrdinalIgnoreCase)) &&
+                    ammoDoc.FindDirectAssignments(owner, "ProjectileSpeedGRU").Count == 0 &&
+                    ammoDoc.FindDirectAssignments(owner, "MaxAccelerationGRU").Count == 0)
+                {
+                    var obj = matches[0].Source;
+                    if (!entityFiles.TryGetValue(obj.SourceFile, out var text))
+                        entityFiles[obj.SourceFile] = text = ProjectReadScope.ReadAllText(obj.SourceFile);
+                    var doc = new NdfSyntaxDocument(text, obj.CharacterOffset, obj.CharacterLength);
+                    try
+                    {
+                        foreach (var def in WeaponFieldDefinitions.Ammo.Where(f => MissileMotion.IsParameter(f.Key)))
+                        {
+                            string member = MissileMotion.EntityField(def.Key);
+                            var span = MissileMotion.Field(doc, "DefaultConfig", member);
+                            _ = MissileMotion.Field(doc, "UncontrollableConfig", member);
+                            if (!WeaponValueConverter.TryRead(def, doc.Raw(span), out var display)) continue;
+                            var value = CreateValue(obj, text, doc, def, doc.Raw(span), display, span, []);
+                            editable.Add(value with { OwnerObjectName = a.Name, OwnerObjectType = a.Source.TypeName,
+                                Location = value.Location with { FieldPath = "TGuidedMissileMovementModuleDescriptor.DefaultConfig." + member } });
+                        }
+                    }
+                    catch (Transactions.TransactionValidationException) { editable.RemoveAll(f => f.EntityMotion); }
+                }
+                if (!editable.Any(f => f.EntityMotion))
+                    foreach (var def in WeaponFieldDefinitions.Ammo.Where(f => MissileMotion.IsParameter(f.Key)))
+                        editable.Add(AmmoProfessional.Unavailable(a.Source, def, "", "导弹运动来源不唯一 / Unresolved missile motion"));
+            }
+            ammo[i] = new AmmoRecord(a.Source, editable)
                 { SafetyValues = a.SafetyValues, NameToken = a.NameToken, NameRaw = a.NameRaw, NameLocation = a.NameLocation, CanEditName = a.CanEditName, DisplayName = a.DisplayName, ChineseName = a.ChineseName };
         }
         var ammoChoices = ammo.Select(item => item.Name).Order(StringComparer.Ordinal).ToArray();
@@ -191,6 +247,7 @@ public sealed class WeaponProjectLoader
             weapons.Add(new WeaponRecord(descriptor, fields, mounts));
         }
 
+        weapons = MountDisplay.Bind(weapons, ammo, units.Localisation).ToList();
         return new WeaponWorkspaceData(weapons, ammo, units.Units, BuildReferences(weapons, ammo, units.Units), diagnostics) { CatalogFiles = catalogFiles, DamageSource = () => units.Rules!.Damage, MotionSource = MissileMotion.Source(units.Localisation.ProjectRoot, cancellationToken) };
     }
 
@@ -353,6 +410,21 @@ public sealed class WeaponProjectLoader
             }
         }
 
+        foreach (var (member, label) in MountDisplay.Members)
+        {
+            var span = Direct(document, mount, member);
+            if (span is null) continue;
+            var raw = document.Raw(span);
+            var kind = member switch { "Name" => WeaponValueKind.Text, "TraitsToken" => WeaponValueKind.Tags, _ => WeaponValueKind.CatalogChoice };
+            var def = new WeaponFieldDefinition($"mount.{mountIndex}.ui.{member}", "挂载", label,
+                "只修改指定范围的武器挂载 / Edits the selected weapon mounts", WeaponFieldOwner.MountedWeapon,
+                member, kind, Section: "挂载与库存", Professional: member != "Name");
+            if (WeaponValueConverter.TryRead(def,raw,out var display))
+            {
+                var f = CreateValue(descriptor,source,document,def,raw,display,span,[]);
+                fields.Add(f with { Location = f.Location with { FieldPath = $"TMountedWeaponDescriptor[{mountIndex}].{member}" } });
+            }
+        }
         var ammoBoxRaw = RawDirect(document, mount, "AmmoBoxIndex");
         int? ammoBox = int.TryParse(ammoBoxRaw, out var value) ? value : null;
         var effect = NdfSyntaxDocument.Unquote(RawDirect(document, mount, "EffectTag"));

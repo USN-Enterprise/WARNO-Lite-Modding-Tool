@@ -13,7 +13,7 @@ public sealed class ExperienceCatalog
     {
         var result=new ExperienceCatalog();var objects=new Dictionary<string,List<(string Type,string Text)>>(StringComparer.Ordinal);
         var dir=Path.Combine(root,"GameData");if(!Directory.Exists(dir))return result;
-        foreach(var path in Directory.EnumerateFiles(dir,"*.ndf",SearchOption.AllDirectories))
+        foreach(var path in ModSources.Ndf(dir))
         {
             var text=WarnoLiteModdingTool.Core.Projects.ProjectReadScope.ReadAllText(path);if(!text.Contains("TExperienceLevelsPackDescriptor")&&!text.Contains("TEffectsPackDescriptor"))continue;
             result.Dependencies[Path.GetRelativePath(root,path).Replace('\\','/')]=WarnoLiteModdingTool.Core.Projects.ProjectReadScope.ReadAllBytes(path);

@@ -26,7 +26,7 @@ public static class UnitCreation
 {
     public const string SerializerPath="GameData/Generated/Gameplay/Decks/DeckSerializer.ndf";
     public static UnitCreationState Read(DraftOperation op)=>JsonSerializer.Deserialize<UnitCreationState>(op.TargetRaw)??throw new InvalidDataException("创建草稿为空");
-    public static string Source(UnitRecord u)=>(u.SourceSnapshot??File.ReadAllText(u.Source.SourceFile)).Substring(u.Source.CharacterOffset,u.Source.CharacterLength);
+    public static string Source(UnitRecord u)=>(u.SourceSnapshot??ModSources.ReadAllText(u.Source.SourceFile)).Substring(u.Source.CharacterOffset,u.Source.CharacterLength);
     public static DraftOperation Operation(UnitRecord mother,UnitCreationState state,string? baseline=null)
     {
         var json=JsonSerializer.Serialize(state);var raw=baseline??Source(mother);
@@ -147,7 +147,7 @@ public static class UnitCreation
             if(state.IndependentWeapons||state.MountChoices.Count>0){var doc=new NdfSyntaxDocument(clone);var changes=new List<TextReplacement>();var clonedWeapons=new HashSet<string>();foreach(var reference in doc.FindReferences("WeaponDescriptor_")){
                 var choices=state.MountChoices.Where(c=>c.WeaponName==reference.Leaf).ToArray();
                 if(!state.IndependentWeapons&&choices.Length==0)continue;
-                var weapon=weapons.Weapon(reference.Leaf)??throw new TransactionValidationException("母版武器引用不存在");var original=File.ReadAllText(weapon.Source.SourceFile).Substring(weapon.Source.CharacterOffset,weapon.Source.CharacterLength);
+                var weapon=weapons.Weapon(reference.Leaf)??throw new TransactionValidationException("母版武器引用不存在");var original=ModSources.ReadAllText(weapon.Source.SourceFile).Substring(weapon.Source.CharacterOffset,weapon.Source.CharacterLength);
                 if(!state.WeaponBaselines.TryGetValue(weapon.Name,out var baseline)||baseline!=original)throw new TransactionValidationException("武器母版已变化");
                 var name=weapon.Name+"_"+state.Id["Descriptor_Unit_".Length..];
                 if(clonedWeapons.Add(name)){if(!existingNames.Add(name))throw new TransactionValidationException("独立武器名称已占用");var wdoc=new NdfSyntaxDocument(original);var match=Regex.Match(original,@"\b"+Regex.Escape(weapon.Name)+@"\s+is\b");var edits=new List<TextReplacement>{new(match.Index,weapon.Name.Length,weapon.Name,name,"独立武器")};foreach(var span in wdoc.FindAssignmentsAnywhere("DescriptorId"))edits.Add(new(wdoc.StartOffset(span),wdoc.Length(span),wdoc.Raw(span),"GUID:{"+Guid.NewGuid()+"}","武器GUID"));

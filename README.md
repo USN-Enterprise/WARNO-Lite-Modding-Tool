@@ -6,9 +6,9 @@
 
 面向新手和 Mod 作者的 **Windows WARNO 图形化编辑器**。通过界面调整单位、武器、弹药、战术师、将军模式和游戏规则，无需手写代码；支持单位卡片图片和师徽编辑。
 
-当前版本：**2.11.10** · Windows x64 · 便携运行
+当前版本：**2.12.0** · Windows x64 · 便携运行
 
-2.11.10修复创建单位时，原样继承母版的未验证模块引用被误当成新增问题拦截的情况；新增或改变的关联仍须通过检查。复用已有校验结果，不增加全项目构图或解析轮次。沿用2.11.9的性能改进及限制，见[发布说明](RELEASE_NOTES.md#chinese)。本次公开版同时汇总2.11.5起的AP配套、导弹联动与副本修复。新AP/导弹运动/修复草稿使用schema8/9/10，2.11.4无法管理；请保留旧草稿和备份，并使用兼容新版处理。完整便携包和历史版本见下方 GitHub Releases。
+2.12.0 支持 WARNO 217301 的单位、规则、武器挂载和导弹实体。打开 Mod 根目录即可读取本项目 `base.zip` 中继承的 NDF，应用时按文件写入作者目录。保留旧工程和备份。新版覆盖、挂载及实体运动草稿使用 schema 11，请用 2.12.0 处理。旧 Mod 自动迁移暂缓。
 
 **[下载发布包](https://github.com/USN-Enterprise/WARNO-Lite-Modding-Tool/releases/latest)** · **[中文使用教程](使用教程.md)** · [版本更新](RELEASE_NOTES.md#chinese)
 
@@ -28,7 +28,7 @@
 
 ## 快速开始
 
-1. 下载完整的 Windows x64 发布 ZIP，解压后运行 `WarnoLiteModdingTool.exe`。无需安装 .NET SDK 或 Python。
+1. 下载完整的 Windows x64 发布 ZIP，解压后运行 `WarnoLiteModdingTool.exe`。无需安装 .NET SDK 或 Python。 官方创建或生成命令可能另需 Python 3。
 2. 使用“自动查找 Mod”，或打开包含 `GameData` 的 **Mod 根目录**；没有 Mod 时可从“Mod 工具”创建。
 3. 选择对象并编辑。普通字段自动保存草稿；带“加入草稿”或“保存草稿”的操作需点击相应按钮。
 4. 打开“草稿总览”，检查修改对象、前后值和影响范围，再预览并应用。
@@ -48,7 +48,7 @@
 
 - [中文使用教程](使用教程.md) · [English user guide](USER_GUIDE.md)
 - [发布说明](RELEASE_NOTES.md) · [开发与构建](DEVELOPMENT.md)
-- **QQ 交流群：1013181135**。反馈问题时请附工具版本、操作步骤和“问题”中的完整诊断。
+- **QQ 交流群：285376840**。反馈问题时请附工具版本、操作步骤和“问题”中的完整诊断。
 
 ## 许可证
 
@@ -60,9 +60,9 @@
 
 **A Windows graphical editor for WARNO Mods**, for beginners and Mod authors. Edit units, weapons, ammunition, divisions, Army General and game rules without writing code. Unit portraits and division emblems can also be edited.
 
-Current version: **2.11.10** · Windows x64 · Portable
+Current version: **2.12.0** · Windows x64 · Portable
 
-2.11.10 fixes unit creation rejecting unchanged, unverified module references inherited from the template. New or changed dependencies still require validation. It reuses existing validation results without extra full-project graph or parsing passes. The performance improvements and limitations of 2.11.9 remain. This public release also includes AP integration, missile motion and duplicate-identity repair added since 2.11.5. New AP/motion/repair drafts use schema8/9/10 and cannot be managed by 2.11.4; retain existing drafts and backups and use a compatible newer version. Complete portable packages and previous releases are available on GitHub Releases below.
+Version 2.12.0 supports WARNO 217301 units, rules, weapon mounts and missile entities. Open the Mod root to read inherited NDFs from its own `base.zip`. Applying edits writes full files to the author tree. Keep old projects and backups. Use 2.12.0 for schema 11 drafts with template, mount or entity-only changes. Automatic migration is deferred.
 
 **[Download a release](https://github.com/USN-Enterprise/WARNO-Lite-Modding-Tool/releases/latest)** · **[English user guide](USER_GUIDE.md)** · [Release notes](RELEASE_NOTES.md#english)
 
@@ -82,7 +82,7 @@ Includes search and filters, basic/professional modes, Chinese/English UI, theme
 
 ## Quick start
 
-1. Download and extract the complete Windows x64 release ZIP. Run `WarnoLiteModdingTool.exe`; no .NET SDK or Python installation is needed.
+1. Download and extract the complete Windows x64 release ZIP. Run `WarnoLiteModdingTool.exe`; no .NET SDK or Python installation is needed. Official creation or generation scripts may require Python 3.
 2. Use automatic Mod discovery or open the **Mod root folder** containing `GameData`. To create a Mod, use Mod Tools.
 3. Select an object and edit it. Ordinary fields save drafts automatically; actions with **Add to drafts** or **Save draft** require that button.
 4. Open **Draft overview**, check the objects, before/after values and affected scope, then preview and apply.
@@ -102,7 +102,7 @@ Start with the [first-edit walkthrough](USER_GUIDE.md#first-edit). Module instru
 
 - [English user guide](USER_GUIDE.md) · [中文使用教程](使用教程.md)
 - [Release notes](RELEASE_NOTES.md#english) · [Development and building](DEVELOPMENT.md#english)
-- **QQ group: 1013181135**. For issue reports, include the tool version, steps to reproduce and the full diagnostic from Problems.
+- **QQ group: 285376840**. For issue reports, include the tool version, steps to reproduce and the full diagnostic from Problems.
 
 ## License
 

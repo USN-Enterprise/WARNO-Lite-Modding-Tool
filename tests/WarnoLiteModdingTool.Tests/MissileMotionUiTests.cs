@@ -14,10 +14,11 @@ using WarnoLiteModdingTool.Core.Weapons;
 namespace WarnoLiteModdingTool.Tests;
 internal static partial class Program
 {
-    private static async Task MissileMotionUi()
+    private static async Task MissileMotionUi(bool modern = false)
     {
         var roots = new List<string>(); var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        Directory.CreateDirectory("publish/qa-2.11.9/motion");
+        var output = modern ? "tmp/qa-217301" : "publish/qa-2.11.9/motion";
+        Directory.CreateDirectory(output);
         var thread = new Thread(() =>
         {
             App.App? app = null;
@@ -31,7 +32,7 @@ internal static partial class Program
                 foreach (var language in new[] { "zh-CN", "en" })
                 foreach (var advanced in new[] { false, true })
                 {
-                    var root = MotionFixture(); roots.Add(root);
+                    var root = modern ? ModernFixture() : MotionFixture(); roots.Add(root);
                     UiText.Current.SetLanguage(language); vm.AdvancedMode = advanced;
                     ThemeManager.ApplyTheme(language == "en" ? AppTheme.DarkBlue : AppTheme.LightBlue, false);
                     host.Width = advanced ? 1200 : 1480;
@@ -48,7 +49,7 @@ internal static partial class Program
                     Assert(speed.Draft?.MissileMotion?.Count == 1 && accel.Draft?.MissileMotion?.Count == 1, "真实输入保存三处运动配置");
                     Assert(speed.SafetyText.Contains("2500") && speed.MissileEntity is not null, "关联状态与实体导航");
                     var locations = App.SourceWorkspace.BusinessSourceTargets.Create(vm, speed);
-                    Assert(locations.Count == 2 && locations.Any(l => l.Path.Replace('\\', '/') == MotionFile), "复用工作台入口列出Ammo和实体");
+                    Assert(locations.Count == (modern ? 1 : 2) && locations.Any(l => l.Path.Replace('\\', '/') == MotionFile), "复用工作台入口列出Ammo和实体");
                     DrainDispatcher(dispatcher);
                     var content = (FrameworkElement)host.Content;
                     if (language == "en" && advanced) content.LayoutTransform = new ScaleTransform(1.15, 1.15);
@@ -56,18 +57,24 @@ internal static partial class Program
                     using var store = new DraftStore(root); RunWithDispatcher(store.LoadAsync(), dispatcher);
                     var prepare = new UnitApplyPlanner().PrepareAsync(root, store.Operations); RunWithDispatcher(prepare, dispatcher);
                     Assert(prepare.Result.Files.Any(f => f.RelativePath == MotionFile), "界面草稿可准备完整实体候选");
-                    speed.EditValue = "2000"; RunWithDispatcher(ammo.FlushAsync(), dispatcher); RunWithDispatcher(ammo.FeedbackTask, dispatcher);
+                    speed.EditValue = modern ? "1800" : "2000"; RunWithDispatcher(ammo.FlushAsync(), dispatcher); RunWithDispatcher(ammo.FeedbackTask, dispatcher);
                     Assert(speed.Draft is null && accel.Draft is not null, "恢复速度基线只移除速度组，保留加速度");
                     // Weapon scope uses the same controls and preserves the entity linkage.
                     vm.SelectedModule = vm.Modules.Single(m => m.Key == "weapons");
                     var weapon = vm.WeaponWorkspace!; weapon.SelectedUnit = weapon.Units.Single(u => u.InternalName == U1911);
                     weapon.SelectedWeapon = weapon.Weapons.Single(w => w.Name == W1911); weapon.SelectedMount = weapon.Mounts.First();
-                    weapon.FieldSearch = "ProjectileSpeedGRU";
+                    weapon.FieldSearch = modern ? "TMountedWeaponDescriptor[" : "ProjectileSpeedGRU";
                     foreach (var section in weapon.FieldSections) section.IsExpanded = true;
                     var localSpeed = weapon.Fields.Single(f => f.Field.Key == "ammo.speed.projectile");
                     localSpeed.EditValue = "2600"; RunWithDispatcher(weapon.FlushAsync(), dispatcher); RunWithDispatcher(weapon.FeedbackTask, dispatcher);
                     Assert(localSpeed.Draft?.MissileMotion?.All(b => b.Unit == U1911) == true, "武器局部入口保存局部运动");
-                    Snapshot(host, $"weapon-{language}-{advanced}.png");
+                    if (modern)
+                    {
+                        Assert(weapon.Fields.Any(f => MountDisplay.IsName(f.Field.Key)), "新挂载名称可见");
+                        Assert(weapon.Fields.Any(f => f.Field.Definition.FieldName == "Caliber") == advanced, "挂载专业字段");
+                        if (advanced && language == "en") content.LayoutTransform = new ScaleTransform(1.15,1.15);
+                    }
+                    Snapshot(host, $"weapon-{language}-{advanced}.png"); content.LayoutTransform = Transform.Identity;
                 }
                 host.Close(); app.Shutdown(); done.SetResult();
             }
@@ -76,12 +83,12 @@ internal static partial class Program
         thread.SetApartmentState(ApartmentState.STA); thread.Start();
         try { await done.Task; Console.WriteLine("PASS missile motion WPF: actual field saves, restore, local scope, entity navigation, languages/modes/themes/widths/scale"); }
         finally { thread.Join(); foreach (var root in roots) DeleteTemporaryFixture(root); }
-        static void Snapshot(Window window, string name)
+        void Snapshot(Window window, string name)
         {
             DrainDispatcher(window.Dispatcher); window.UpdateLayout();
             var bitmap = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32); bitmap.Render(window);
             var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
-            using var file = File.Create(Path.Combine("publish/qa-2.11.9/motion", name)); encoder.Save(file);
+            using var file = File.Create(Path.Combine(output, name)); encoder.Save(file);
         }
     }
 }

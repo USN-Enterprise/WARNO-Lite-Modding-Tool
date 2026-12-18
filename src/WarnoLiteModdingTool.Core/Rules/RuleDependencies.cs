@@ -9,7 +9,10 @@ public static class RuleDependencies
     {
         var doc = new NdfSyntaxDocument(candidate);
         var patches = new List<TextReplacement>();
-        const string w = "TWargameTunableConstante", t = "TTunableConstante", a = "TStrategicTunableConstante";
+        var setup = file.EndsWith("/WargameMatchSetupConstantes.ndf", StringComparison.OrdinalIgnoreCase);
+        var w = setup ? "TWargameMatchSetupTunableConstante" : "TWargameTunableConstante";
+        var t = setup ? w : "TTunableConstante";
+        const string a = "TStrategicTunableConstante";
         NdfValueSpan Field(string type, string field) => RuleWorkspace.Locate(doc, type, field);
         decimal Number(NdfValueSpan span) => decimal.Parse(doc.Raw(span), CultureInfo.InvariantCulture);
         IReadOnlyList<NdfValueSpan> Array(string type, string field) => doc.ReadArrayElements(Field(type, field));

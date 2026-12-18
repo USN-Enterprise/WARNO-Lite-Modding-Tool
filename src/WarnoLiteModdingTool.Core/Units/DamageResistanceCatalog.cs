@@ -20,7 +20,7 @@ public sealed record DamageResistanceCatalog(
     {
         var path = Path.Combine(context.Layout.GameplayPath, "Gfx", "DamageResistance.ndf");
         ProjectReadScope.Track(path);
-        if (!File.Exists(path))
+        if (!ModSources.Exists(path))
         {
             return new([], [], [$"缺少 {Path.GetRelativePath(context.Layout.RootPath, path)}；护甲族与伤害族仅保留原值。"]);
         }

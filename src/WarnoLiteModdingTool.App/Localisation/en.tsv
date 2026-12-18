@@ -1785,3 +1785,14 @@ AI 难度|AI difficulty
 正在识别项目…|Detecting project…
 单位模块引用或结构无法确认；请核对以下项目 / Unit module references or structure cannot be verified; review the following items:|Unit module references or structure cannot be verified; review the following items:
 单位、弹药或武器关联不允许应用；请核对以下项目 / Unit, ammunition or weapon dependencies prevent apply; review the following items:|Unit, ammunition or weapon dependencies prevent apply; review the following items:
+挂载名称|Mount name
+武器类别|Weapon category
+口径|Caliber
+武器说明标签|Weapon traits
+将运行目标 Mod 的生成流程。新版官方脚本会重建 base，保留作者文件，并同步安装目录（可能清理旧文件）。不启动游戏或上传。是否继续？|Run generation? The new official script rebuilds base, keeps author files and synchronizes the installation, which may remove stale files. No game launch or upload.
+作用域：全部引用者；将直接修改共享对象|Scope: all references. Edits the shared object directly.
+作用域：{0}|Scope: {0}
+Weapon 被 {0} 个 Unit 引用|Weapon referenced by {0} units
+总弹量：无法推导|Total ammo unavailable
+总弹量：缺少 Salves 或 ShotsCountPerSalvo|Total ammo: missing Salves or ShotsCountPerSalvo
+推导总弹量：{0} × {1} = {2}；界面每轮 {3}|Total ammo: {0} × {1} = {2}. Displayed per salvo: {3}

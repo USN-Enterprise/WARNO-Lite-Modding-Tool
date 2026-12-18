@@ -287,7 +287,7 @@ public sealed class StrategicPlanner
         foreach (var file in sourceFiles)
         {
             var relative = Path.GetRelativePath(baseline.Root, file).Replace('\\', '/');
-            var text = overrides.GetValueOrDefault(relative) ?? File.ReadAllText(file);
+            var text = overrides.GetValueOrDefault(relative) ?? ModSources.ReadAllText(file);
             objects.AddRange(new NdfTopLevelScanner().Scan(text, file, "strategic", baseline.Root).Objects);
         }
         var candidate = StrategicLoader.Load(context, new(objects, [], context.Modules), baseline.Units, CancellationToken.None, overrides);

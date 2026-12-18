@@ -29,7 +29,8 @@ public sealed class WeaponApplyPlanner
         IReadOnlyList<DraftOperation> operations,
         Func<string, TextFileSnapshot> getSnapshot)
     {
-        if (operations.Any(o => MissileMotion.Has(o) || o.TargetKind == DraftTargetKind.WeaponBatch || Batch.AmmoBatchPlanner.IsBatch(o) || o.InsertAmmoField || AmmoProfessional.RequiresV3(o.FieldKey))) return WeaponBatchApplyPlanner.Plan(units, workspace, operations, getSnapshot);
+        if (operations.Any(o => o.TargetKind == DraftTargetKind.MountedWeaponAmmo &&
+            workspace.Weapon(o.ObjectName)?.Mounts.Any(m => m.Fields.Any(MountDisplay.IsDisplay)) == true || MissileMotion.Has(o) || o.TargetKind == DraftTargetKind.WeaponBatch || Batch.AmmoBatchPlanner.IsBatch(o) || o.InsertAmmoField || AmmoProfessional.RequiresV3(o.FieldKey))) return WeaponBatchApplyPlanner.Plan(units, workspace, operations, getSnapshot);
         var p4 = operations.Where(IsP4).ToArray();
         if (p4.Length == 0)
         {

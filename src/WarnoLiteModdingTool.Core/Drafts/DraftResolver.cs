@@ -291,6 +291,7 @@ public static class DraftResolver
             return Conflict(operation, "字段已不存在或不再可唯一定位");
         }
 
+        if (field.EntityMotion && !MissileMotion.Has(operation)) return Conflict(operation, "导弹实体联动缺失 / Missing missile binding");
         if (!field.CanEdit || field.IsMissing != operation.InsertAmmoField)
             return Conflict(operation, field.CanEdit ? "字段声明状态已变化" : field.Reason);
 
@@ -300,7 +301,13 @@ public static class DraftResolver
             return Conflict(operation, "字段源位置或原值已变化");
         }
 
-        if (!WeaponValueConverter.TryFormat(field, operation.TargetValue, out var normalized, out var raw, out _) ||
+        if (MountDisplay.IsName(field.Key))
+        {
+            if (!MountDisplay.ValidName(operation.TargetValue,operation.TargetRaw) || operation.TargetRaw != "'" + operation.NameToken + "'" ||
+                !operation.RequiresNameTokenChange || field.DisplayValue != operation.BaselineValue)
+                return Conflict(operation, "挂载名称草稿无效 / Invalid mount name");
+        }
+        else if (!WeaponValueConverter.TryFormat(field, operation.TargetValue, out var normalized, out var raw, out _) ||
             !string.Equals(normalized, operation.TargetValue, StringComparison.Ordinal) ||
             !string.Equals(raw, operation.TargetRaw, StringComparison.Ordinal))
         {

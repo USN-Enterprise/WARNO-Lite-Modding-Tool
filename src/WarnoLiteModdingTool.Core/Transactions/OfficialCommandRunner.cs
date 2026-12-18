@@ -68,20 +68,38 @@ public sealed class OfficialCommandRunner
             ? $"/d /c call \"{fullPath}\""
             : $"/d /c call \"{fullPath}\" {simpleArgument}";
 
+        var kit = OfficialKit.StandardGeneration(fullPath);
+        if (kit)
+        {
+            if (OfficialKit.GenerationError(root) is {} issue) throw new InvalidOperationException(issue);
+            ModSources.Open(root,true)?.VerifyExpandedCopy();
+            var mods = Directory.GetParent(root)!.FullName;
+            startInfo.FileName = OfficialKit.Python(mods, fullPath) ?? throw new InvalidOperationException("未找到 Python 3 / Python 3 not found");
+            startInfo.Arguments = "";
+            startInfo.ArgumentList.Add(Path.Combine(mods,"Utils","Scripts","GenerateMod.py"));
+            startInfo.ArgumentList.Add("WARNO");
+            startInfo.ArgumentList.Add(Path.GetFileName(root));
+            startInfo.Environment["PYTHONIOENCODING"] = "utf-8";
+            startInfo.StandardOutputEncoding = startInfo.StandardErrorEncoding = Encoding.UTF8;
+        }
         using var process = new Process { StartInfo = startInfo };
         if (!process.Start())
         {
             throw new InvalidOperationException($"无法启动官方命令：{Path.GetFileName(fullPath)}");
+        }
+        if (kit)
+        {
+            // The official optional cleanup deletes author files. Explicitly keep them.
+            try { await process.StandardInput.WriteLineAsync("n"); } catch (IOException) { }
         }
         process.StandardInput.Close();
 
         var outputTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
         var errorTask = process.StandardError.ReadToEndAsync(cancellationToken);
         await process.WaitForExitAsync(cancellationToken);
-        return new OfficialCommandResult(
-            fullPath,
-            process.ExitCode,
-            await outputTask,
-            await errorTask);
+        var output = await outputTask; var error = await errorTask;
+        if (kit && process.ExitCode == 0 && !output.Contains("Mod delivery files updated.", StringComparison.Ordinal))
+            return new(fullPath, -1, output, error + "\n未确认生成文件同步完成 / Delivery not confirmed");
+        return new(fullPath, process.ExitCode, output, error);
     }
 }

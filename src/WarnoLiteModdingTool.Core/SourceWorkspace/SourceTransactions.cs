@@ -66,11 +66,11 @@ public static class SourceTransactions
             for (var i = 0; i < preview.Files.Count; i++)
             {
                 token.ThrowIfCancellationRequested(); var file = preview.Files[i];
-                if (!SourceFiles.Equal(SourceFiles.Read(preview.ProjectRoot, file.RelativePath), file.Existed ? file.OriginalBytes : null)) throw new IOException("提交期间文件变化 / File changed during commit: " + file.RelativePath);
-                Write(preview.ProjectRoot, file.RelativePath, file.CandidateBytes); afterWrite?.Invoke(i);
+                if (!SourceFiles.Equal(Physical(preview.ProjectRoot, file.RelativePath), file.Existed ? file.OriginalBytes : null)) throw new IOException("提交期间文件变化 / File changed during commit: " + file.RelativePath);
+                Write(preview.ProjectRoot, file.RelativePath, file.CandidateBytes, file.Existed); afterWrite?.Invoke(i);
             }
             foreach (var file in preview.Files)
-                if (!SourceFiles.Equal(SourceFiles.Read(preview.ProjectRoot, file.RelativePath), file.CandidateBytes)) throw new IOException("提交结果已被外部修改 / Commit result changed externally: " + file.RelativePath);
+                if (!SourceFiles.Equal(Physical(preview.ProjectRoot, file.RelativePath), file.CandidateBytes)) throw new IOException("提交结果已被外部修改 / Commit result changed externally: " + file.RelativePath);
             journal = journal with { State = "Completed" }; Save(preview.ProjectRoot, journal);
         }
         catch (Exception ex)
@@ -86,6 +86,7 @@ public static class SourceTransactions
     }
     private static async Task Verify(ApplyPreview preview, DraftStore store, CancellationToken token)
     {
+        if (preview.TemplateDigest != ModSources.Open(preview.ProjectRoot, true)?.Digest) throw new IOException("模板已变化 / Template changed");
         if (!Path.GetFullPath(store.ProjectRoot).Equals(Path.GetFullPath(preview.ProjectRoot), StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("项目不一致 / Project mismatch");
         using var current = new DraftStore(preview.ProjectRoot); var loaded = await current.LoadAsync(token);
         if (loaded.IsBlocked || preview.DraftReview is null || SourceEditing.Review(current.Operations) != SourceEditing.Review(preview.DraftReview) || SourceEditing.Review(store.Operations) != SourceEditing.Review(preview.DraftReview)) throw new IOException("预览后草稿已变化 / Drafts changed after preview");
@@ -94,12 +95,17 @@ public static class SourceTransactions
         if (!snapshot.Where(p => p.Value is not null).Select(p => p.Key).ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(catalog.Files.Select(f => f.Path))) throw new IOException("项目文件清单已变化 / Project file list changed");
         foreach (var pair in snapshot) { token.ThrowIfCancellationRequested(); if (!SourceFiles.Equal(SourceFingerprint.File(SourceFiles.Resolve(preview.ProjectRoot, pair.Key)), pair.Value)) throw new IOException("预览后文件变化 / File changed after preview: " + pair.Key); }
     }
-    private static void Write(string root, string path, byte[]? bytes)
+    private static byte[]? Physical(string root, string path)
+    {
+        var full = SourceFiles.Resolve(root, path);
+        return File.Exists(full) ? File.ReadAllBytes(full) : null;
+    }
+    private static void Write(string root, string path, byte[]? bytes, bool overwrite = true)
     {
         var full = SourceFiles.Resolve(root, path);
         if (bytes is null) { if (File.Exists(full)) File.Delete(full); return; }
         Directory.CreateDirectory(Path.GetDirectoryName(full)!); var temporary = full + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try { Flush(temporary, bytes); if (SourceFiles.Resolve(root, path) != full) throw new IOException("路径已变化 / Path changed"); File.Move(temporary, full, true); }
+        try { Flush(temporary, bytes); if (SourceFiles.Resolve(root, path) != full) throw new IOException("路径已变化 / Path changed"); File.Move(temporary, full, overwrite); }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
     private static void Rollback(string root, SourceJournal journal)
@@ -107,13 +113,13 @@ public static class SourceTransactions
         // Actual bytes also identify a replacement made immediately before a process interruption.
         foreach (var file in journal.Files)
         {
-            var before = file.Before is null ? null : Payload(root, journal.Id, file.Before); var after = Payload(root, journal.Id, file.After); var current = SourceFiles.Read(root, file.Path);
+            var before = file.Before is null ? null : Payload(root, journal.Id, file.Before); var after = Payload(root, journal.Id, file.After); var current = Physical(root, file.Path);
             if (!SourceFiles.Equal(current, before) && !SourceFiles.Equal(current, after)) throw new IOException("外部内容冲突，原文与候选均保留 / External content conflict; originals and candidates retained: " + file.Path);
         }
         Save(root, journal with { State = "Restoring" });
         foreach (var file in journal.Files.Reverse())
         {
-            var before = file.Before is null ? null : Payload(root, journal.Id, file.Before); var current = SourceFiles.Read(root, file.Path);
+            var before = file.Before is null ? null : Payload(root, journal.Id, file.Before); var current = Physical(root, file.Path);
             if (SourceFiles.Equal(current, before)) continue;
             if (!SourceFiles.Equal(current, Payload(root, journal.Id, file.After))) throw new IOException("恢复期间外部内容变化 / External change during recovery: " + file.Path);
             Write(root, file.Path, before);

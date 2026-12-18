@@ -10,7 +10,7 @@ namespace WarnoLiteModdingTool.Core.Projects;
 // Explicitly supplied for UI reads only. Formal transaction planners never receive this cache.
 public sealed class ProjectLoadCache
 {
-    private const int Format = 7;
+    private const int Format = 8;
     private static readonly object PublishGate = new();
     private static long _version;
     private static readonly Dictionary<string, long> Publications = new(StringComparer.OrdinalIgnoreCase);
@@ -211,7 +211,7 @@ public sealed class ProjectLoadCache
             ChangedPaths.Any(p => p.EndsWith("/DamageResistance.ndf", StringComparison.OrdinalIgnoreCase))) return null;
         var saved = _oldWeapons ??= Read<SavedWeapons>("weapons.json"); if (saved is null) return null;
         if (ChangedPaths.Any(p => saved.CatalogFiles.Contains(p, StringComparer.OrdinalIgnoreCase) ||
-            p.EndsWith(".ndf", StringComparison.OrdinalIgnoreCase) && File.Exists(Path.Combine(_root, p)) && AmmoReferenceCatalog.HasDefinitions(ProjectReadScope.ReadAllText(Path.Combine(_root, p))))) return null;
+            p.EndsWith(".ndf", StringComparison.OrdinalIgnoreCase) && ModSources.Exists(Path.Combine(_root, p)) && AmmoReferenceCatalog.HasDefinitions(ProjectReadScope.ReadAllText(Path.Combine(_root, p))))) return null;
         try
         {
             var definitions = WeaponFieldDefinitions.Ammo.ToDictionary(f => f.Key, StringComparer.Ordinal);
@@ -231,6 +231,7 @@ public sealed class ProjectLoadCache
             var choices = ammo.Select(a => a.Name).Order(StringComparer.Ordinal).ToArray();
             var weapons = saved.Records.Select(w => new WeaponRecord(w.Source, w.Fields, w.Mounts.Select(m => m with
             { Fields = m.Fields.Select(f => IsAmmoChoice(f) ? f with { Choices = choices } : f).ToArray() }).ToArray())).ToArray();
+            weapons = MountDisplay.Bind(weapons, ammo, units.Localisation);
             RestoredWeapons = weapons.Length;
             return new WeaponWorkspaceData(weapons, ammo, units.Units, WeaponProjectLoader.BuildReferences(weapons, ammo, units.Units), saved.Diagnostics) { CatalogFiles = saved.CatalogFiles, DamageSource = () => units.Rules!.Damage, MotionSource = MissileMotion.Source(units.Localisation.ProjectRoot) };
         }
@@ -243,7 +244,7 @@ public sealed class ProjectLoadCache
             new SavedAmmoField(f.Key, f.DisplayValue, f.RawValue, f.Location, choices.Add(f.Choices), f.State, f.Reason, f.InsertPrefix, f.InsertSuffix)).ToArray(),
             a.NameToken, a.NameRaw, a.NameLocation, a.CanEditName, a.SafetyValues)).ToArray();
         _weapons = new(data.Weapons.Select(w => new WeaponRecord(w.Source, w.Fields,
-            w.Mounts.Select(m => m with { Fields = m.Fields.Select(f => IsAmmoChoice(f) ? f with { Choices = [] } : f).ToArray() }).ToArray())).ToArray(),
+            w.Mounts.Select(m => m with { Fields = m.Fields.Select(f => IsAmmoChoice(f) || MountDisplay.IsDisplay(f) ? f with { Choices = [] } : f).ToArray() }).ToArray())).ToArray(),
             ammo, data.Diagnostics) { CatalogFiles = data.CatalogFiles, Choices = choices.Values.ToArray() };
     }
     private static bool IsAmmoChoice(WeaponFieldValue f) => f.Definition.Owner == WeaponFieldOwner.MountedWeapon && f.Definition.FieldName == "Ammunition";
@@ -280,15 +281,23 @@ public sealed class ProjectLoadCache
     public static void Clear(string? path = null) { lock (PublishGate) { _version++; File.Delete(path ?? DefaultPath); } }
     private static Stamp[] Inspect(string root)
     {
+        var template = ModSources.Open(root);
         var files = new List<Stamp>(); var pending = new Stack<string>(); pending.Push(root);
         while (pending.TryPop(out var directory))
         {
-            foreach (var sub in Directory.EnumerateDirectories(directory)) if (Path.GetFileName(sub) is not ".warno-editor" and not ".git") pending.Push(sub);
+            foreach (var sub in Directory.EnumerateDirectories(directory)) if ((template is null || !sub.Equals(Path.Combine(root, "base"), StringComparison.OrdinalIgnoreCase)) && Path.GetFileName(sub) is not ".warno-editor" and not ".git") pending.Push(sub);
             foreach (var file in Directory.EnumerateFiles(directory))
             {
                 if (!Path.GetExtension(file).Equals(".ndf", StringComparison.OrdinalIgnoreCase) && !Path.GetExtension(file).Equals(".csv", StringComparison.OrdinalIgnoreCase)) continue;
                 var info = new FileInfo(file); files.Add(new(Path.GetRelativePath(root, file).Replace('\\', '/'), info.Length, info.LastWriteTimeUtc.Ticks));
             }
+        }
+        if (template is not null)
+        {
+            var actual = files.Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            long stamp = BitConverter.ToInt64(Convert.FromHexString(template.Digest), 0) | long.MinValue;
+            foreach (var path in template.Paths.Where(p => !actual.Contains(p)))
+                files.Add(new(path, template.Length(path), stamp));
         }
         return files.OrderBy(s => s.Path, StringComparer.OrdinalIgnoreCase).ToArray();
     }

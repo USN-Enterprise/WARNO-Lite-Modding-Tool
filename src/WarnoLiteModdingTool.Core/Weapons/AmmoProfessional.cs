@@ -106,6 +106,7 @@ public static class AmmoProfessional
 
     public static TextReplacement Replacement(WeaponFieldValue field, string raw, int offset = 0)
     {
+        if (field.EntityMotion) throw new TransactionValidationException("实体运动值不能写入弹药 / Entity field cannot be written on ammo");
         if (!field.CanEdit) throw new TransactionValidationException(field.Reason);
         return new(field.Location.CharacterOffset - offset, field.Location.CharacterLength, field.RawValue,
             field.IsMissing ? field.InsertPrefix + raw + field.InsertSuffix : raw, field.Definition.Label);

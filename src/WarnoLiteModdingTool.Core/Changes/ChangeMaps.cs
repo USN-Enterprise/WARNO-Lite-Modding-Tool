@@ -16,7 +16,7 @@ public static partial class ChangeMerge
     private static bool QuantityMapField(string type, string field) =>
         UnitFieldDefinitions.All.Any(d => d.Selector.ModuleType == type && d.Selector.FieldName == field && d.Selector.MapKey is not null && d.ValueKind is UnitValueKind.Integer or UnitValueKind.Decimal) ||
         type is "TAmmunitionDescriptor" or "TAmmunitionMissileDescriptor" && WeaponFieldDefinitions.Ammo.Any(d => d.FieldName == field && d.MapKey is not null && d.ValueKind is WeaponValueKind.Integer or WeaponValueKind.Decimal) ||
-        RuleCatalog.All.Any(d => d.Constructor == type && d.Fields.Split(';').Contains(field));
+        RuleCatalog.Locations.Any(d => d.Constructor == type && d.Fields.Split(';').Contains(field));
 
     private static Dictionary<string, KeyedMap> Maps(string source, IReadOnlyCollection<Obj>? excluded = null)
     {

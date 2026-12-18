@@ -6,9 +6,15 @@
 
 仅列出功能更新和影响使用的问题修复。
 
-2.11.10公开版汇总2.11.5–2.11.10，包含AP配套、导弹联动与副本修复、性能优化及创建修复。下列中间版本“本地交付”保留其首次交付状态。新AP/导弹运动/修复草稿使用schema8/9/10，2.11.4不支持；请保留旧草稿和备份。
+## 2.12.0 — 2026-12-18（Windows x64 便携版）
+
+- 支持 217301 按文件继承的工程、TacticalUnits、拆分的规则常量和新版武器挂载显示字段。
+- 导弹运动按实际结构读取，实体独有参数直接修改实体。首次应用继承 NDF 时在作者目录建立完整覆盖，保留基础包。
+- 新增 schema 11 草稿保护和新版官方脚本环境检查。保留旧草稿和备份。旧 Mod 自动迁移暂缓。未进行官方生成或游戏内验证。
 
 ## 2.11.10 — 2026-10-21
+
+2.11.10公开版汇总2.11.5–2.11.10，包含AP配套、导弹联动与副本修复、性能优化及创建修复。下列中间版本“本地交付”保留其首次交付状态。新AP/导弹运动/修复草稿使用schema8/9/10，2.11.4不支持；请保留旧草稿和备份。
 
 - 修复新增单位原样继承母版的未解析模块引用时，被误当成新增问题拦截的情况；默认名、自定义名和旧创建草稿均使用经过校验的明确母版来源。
 - 保留未验证提示；新增/改变/额外重复的引用、同批声明变化、部署条件变化及已知非法组合继续拦截。纯模块问题明确指出引用或结构无法确认，预览消息接入现有翻译。
@@ -429,9 +435,15 @@
 
 Feature updates and fixes that affect everyday use.
 
-The public 2.11.10 release combines 2.11.5–2.11.10: AP integration, missile motion and duplicate-identity repair, performance improvements and unit-creation fixes. Local-delivery labels below retain the intermediate versions' original status. New AP/motion/repair drafts use schema8/9/10, unsupported by 2.11.4; retain existing drafts and backups.
+## 2.12.0 — 2026-12-18 (Windows x64 portable release)
+
+- Added 217301 file inheritance, TacticalUnits, split rule constants and weapon mount display fields.
+- Missile movement follows the actual declarations, including entity-only motion. Applying an inherited NDF creates a complete local override and preserves the template.
+- Added schema 11 draft protection and updated checks for official scripts. Keep existing drafts and backups. Automatic migration is deferred. Official generation and in-game behavior remain untested.
 
 ## 2.11.10 — 2026-10-21
+
+The public 2.11.10 release combines 2.11.5–2.11.10: AP integration, missile motion and duplicate-identity repair, performance improvements and unit-creation fixes. Local-delivery labels below retain the intermediate versions' original status. New AP/motion/repair drafts use schema8/9/10, unsupported by 2.11.4; retain existing drafts and backups.
 
 - Fixes unit creation rejecting unchanged, unresolved module references inherited from its template. Default names, custom names and existing creation drafts use explicitly validated template provenance.
 - Retains unverified notices. New, changed or extra repeated references, edited declarations, changed deployment requirements and known invalid combinations remain blocked. Module-only failures now identify the relevant problem; preview messages use the existing translation system.

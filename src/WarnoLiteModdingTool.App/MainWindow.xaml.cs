@@ -726,7 +726,7 @@ public partial class MainWindow : Window
 
     private async void RunGenerate_Click(object sender, RoutedEventArgs e)
     {
-        if (MessageBox.Show(this, "将运行目标 Mod 自带的 GenerateMod.bat。程序不会自动启动游戏或上传。是否继续？", "运行 GenerateMod", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+        if (MessageBox.Show(this, "将运行目标 Mod 的生成流程。新版官方脚本会重建 base，保留作者文件，并同步安装目录（可能清理旧文件）。不启动游戏或上传。是否继续？", "运行 GenerateMod", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
         {
             return;
         }

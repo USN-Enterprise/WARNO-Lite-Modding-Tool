@@ -17,6 +17,8 @@ public static class SourceFiles
         relative = ChangePaths.Normalize(relative);
         if (!IsText(relative)) throw new InvalidDataException("仅编辑 NDF/CSV / Only NDF and CSV can be edited");
         root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        if (relative.StartsWith("base/", StringComparison.OrdinalIgnoreCase) && ModSources.Open(root) is not null)
+            throw new IOException("模板目录只读 / Template directory is read-only");
         var current = root;
         foreach (var part in relative.Split('/'))
         {
@@ -33,6 +35,7 @@ public static class SourceFiles
     public static SourceCatalog Discover(string root, CancellationToken token = default)
     {
         root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)); var files = new List<SourceFileEntry>(); var errors = new List<string>();
+        var template = ModSources.Open(root);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase); var stack = new Stack<string>(); stack.Push(root);
         var fileSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         while (stack.TryPop(out var directory))
@@ -49,6 +52,7 @@ public static class SourceFiles
                     token.ThrowIfCancellationRequested();
                     try
                     {
+                        if (template is not null && entry.Equals(Path.Combine(root, "base"), StringComparison.OrdinalIgnoreCase)) continue;
                         if (Directory.Exists(entry)) { stack.Push(entry); continue; }
                         if (!IsText(entry)) continue;
                         var relative = Path.GetRelativePath(root, entry).Replace('\\', '/'); var resolved = Resolve(root, relative);
@@ -59,9 +63,12 @@ public static class SourceFiles
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { errors.Add(directory + ": " + ex.Message); }
         }
+        if (template is not null)
+            foreach (var path in template.Paths)
+                if (fileSeen.Add(Path.GetFullPath(Path.Combine(root, path)))) files.Add(new(path, template.Length(path)));
         return new(files.OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase).ToArray(), errors);
     }
-    public static byte[]? Read(string root, string path) { var full = Resolve(root, path); return File.Exists(full) ? File.ReadAllBytes(full) : null; }
+    public static byte[]? Read(string root, string path) { var full = Resolve(root, path); return ModSources.Exists(full) ? ModSources.ReadAllBytes(full) : null; }
     public static SourceFileDraft Open(string root, string path, int? codePage = null)
     {
         var bytes = Read(root, path); if (bytes is null) return new(null, "");

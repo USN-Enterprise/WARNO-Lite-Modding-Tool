@@ -17,10 +17,10 @@ public static class StrategicPackEditing
     public static HashSet<string> ExistingNames(string root, CancellationToken cancellationToken = default)
     {
         var result=new HashSet<string>(StringComparer.Ordinal);
-        foreach(var file in System.IO.Directory.EnumerateFiles(Path.Combine(root,"GameData"),"*.ndf",SearchOption.AllDirectories))
+        foreach(var file in ModSources.Ndf(Path.Combine(root,"GameData")))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            foreach(var obj in new NdfTopLevelScanner().Scan(File.ReadAllText(file),file,"sp",root,cancellationToken).Objects)result.Add(obj.Name);
+            foreach(var obj in new NdfTopLevelScanner().Scan(ModSources.ReadAllText(file),file,"sp",root,cancellationToken).Objects)result.Add(obj.Name);
         }
         return result;
     }
@@ -96,7 +96,7 @@ public static class StrategicPackEditing
         var snapshots=new Dictionary<string,TextFileSnapshot>(StringComparer.OrdinalIgnoreCase);
         var texts=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         // Scan every current Mod NDF, so renames include references outside recognised battalion trees.
-        foreach(var file in System.IO.Directory.EnumerateFiles(Path.Combine(data.Root,"GameData"),"*.ndf",SearchOption.AllDirectories))
+        foreach(var file in ModSources.Ndf(Path.Combine(data.Root,"GameData")))
         {
             var relative=Path.GetRelativePath(data.Root,file).Replace('\\','/');var snapshot=TextFileSnapshot.Load(data.Root,relative,FormalTextFileKind.Ndf);
             var prior=planned.FirstOrDefault(p=>p.RelativePath.Equals(relative,StringComparison.OrdinalIgnoreCase));var text=prior is null?snapshot.Text:System.Text.Encoding.UTF8.GetString(prior.CandidateBytes);

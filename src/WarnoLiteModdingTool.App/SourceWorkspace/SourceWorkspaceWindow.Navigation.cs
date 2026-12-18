@@ -41,7 +41,7 @@ public partial class SourceWorkspaceWindow
             var location = target.Path + " · " + Describe(range).Split('\n')[0];
             var hasForms = _store.Operations.Any(o => o.TargetKind != DraftTargetKind.SourceFile);
             var diskPath = SourceFiles.Resolve(_root, path);
-            var externalChange = document.Data.Baseline is {} baseline && (!File.Exists(diskPath) || !File.ReadAllBytes(diskPath).SequenceEqual(baseline));
+            var externalChange = document.Data.Baseline is {} baseline && (!WarnoLiteModdingTool.Core.Projects.ModSources.Exists(diskPath) || !WarnoLiteModdingTool.Core.Projects.ModSources.ReadAllBytes(diskPath).SequenceEqual(baseline));
             _navigationNoticeText = () => location + " · " + T("当前工作台文本", "Current workspace text")
                 + (target.Shared ? "\n" + T("共享源码：编辑影响共享本体；引用范围以已识别数据为限。", "Shared source: edits affect the shared object; reference coverage is limited to recognized data.") : "")
                 + (hasForms ? "\n" + T("存在未应用表单草稿；源码未合并这些草稿。", "Pending form drafts exist; they are not merged into this source.") : "")

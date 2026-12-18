@@ -69,6 +69,7 @@ public static class WeaponBatch
         var f = Field(data, c) ?? throw new TransactionValidationException("批量字段已不存在：" + c.Key);
         if (!f.CanEdit || f.IsMissing != c.InsertAmmoField) throw new TransactionValidationException("字段声明状态已变化或不可编辑：" + c.Key);
         if (f.RawValue != c.BaselineRaw) throw new TransactionValidationException("批量字段基线已变化：" + c.Key);
+        if (MountDisplay.IsName(f.Key) && MountDisplay.ValidName(c.Value, c.Raw)) return;
         if (!WeaponValueConverter.TryFormat(f, c.Value, out _, out var raw, out var error) || raw != c.Raw)
             throw new TransactionValidationException("批量字段值无效：" + c.Key + " " + error);
     }

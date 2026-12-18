@@ -15,6 +15,11 @@ public static partial class WeaponSafety
         foreach (var group in operations.Where(o => o.TargetKind == DraftTargetKind.AmmoField).GroupBy(o => o.ObjectName))
         {
             var ammo = data.Ammo(group.Key)!;
+            if (group.All(o => ammo.Field(o.FieldKey)?.EntityMotion == true))
+            {
+                if (group.Any(o => !MissileMotion.Has(o))) throw new Transactions.TransactionValidationException("缺少运动关联 / Missing missile binding");
+                continue; // Entity writes are validated by MissileMotion.Planner and the final graph.
+            }
             var file = files.Single(f => f.Kind == Transactions.FormalTextFileKind.Ndf && f.RelativePath.Equals(ammo.Source.RelativeSourceFile.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase));
             var text = System.Text.Encoding.UTF8.GetString(file.CandidateBytes);
             var found = new NdfTopLevelScanner().Scan(text, Path.Combine(root, file.RelativePath), "ammo", root).Objects.Where(o => o.Name == ammo.Name).ToArray();

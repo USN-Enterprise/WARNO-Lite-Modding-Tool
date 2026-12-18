@@ -26,10 +26,10 @@ public static class ModTextures
     public static IReadOnlyList<TextureChoice> Read(string root,bool divisions=false)
     {
         if(!divisions)return UnitChoices(root);
-        var directory=Path.Combine(root,"GameData","Generated","UserInterface","Textures");if(!Directory.Exists(directory))return [];
-        var results=new List<TextureChoice>();foreach(var path in Directory.EnumerateFiles(directory,"*.ndf",SearchOption.AllDirectories))
+        var directory=Path.Combine(root,"GameData","Generated","UserInterface","Textures");
+        var results=new List<TextureChoice>();foreach(var path in ModSources.Ndf(directory))
         {
-            var text=File.ReadAllText(path);
+            var text=ModSources.ReadAllText(path);
             var scan=new NdfTopLevelScanner().Scan(text,path,"textures",root);
             foreach(var o in scan.Objects.Where(o=>o.TypeName=="TUIResourceTexture_Common"))
             {

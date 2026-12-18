@@ -27,7 +27,7 @@ public static partial class ChangeMerge
         foreach(var obj in Objects(text))Quantities(obj.Key,obj.Value.Text);
         Quantities("$file",text);
         try { ValidateMapKeys(doc,path); } catch(InvalidDataException ex) { issues["map:"+ex.Message]=ex.Message; }
-        foreach(var rule in RuleCatalog.All.Where(r=>r.RelativePath.Equals(path,StringComparison.OrdinalIgnoreCase)&&r.Number!=54))
+        foreach(var rule in RuleCatalog.Locations.Where(r=>r.RelativePath.Equals(path,StringComparison.OrdinalIgnoreCase)&&r.Number!=54))
         {
             RuleGroup group;try {group=RuleWorkspace.Read(rule,text);}catch(InvalidDataException){continue;}
             try {RuleWorkspace.Validate(group,group.Cells.ToDictionary(c=>c.Key,c=>c.Raw));}

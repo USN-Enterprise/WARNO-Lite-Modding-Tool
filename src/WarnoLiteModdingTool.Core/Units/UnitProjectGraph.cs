@@ -43,8 +43,7 @@ public sealed class UnitProjectGraph
         foreach (var folder in new[] { "GameData", "CommonData" })
         {
             var path = Path.Combine(root, folder);
-            if (!Directory.Exists(path)) continue;
-            foreach (var file in Directory.EnumerateFiles(path, "*.ndf", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false }).Order(StringComparer.OrdinalIgnoreCase))
+            foreach (var file in ModSources.Ndf(path).Order(StringComparer.OrdinalIgnoreCase))
                 yield return Path.GetRelativePath(root, file).Replace('\\', '/');
         }
     }
@@ -87,7 +86,7 @@ public sealed class UnitProjectGraph
           catch (Exception ex) when ((deletionScope || tolerateUnreadable) && ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
           {
               UnverifiedFiles.Add(path); CoverageIssues.Add(path + " · " + ex.Message);
-              try { Dependencies[path] = System.IO.File.ReadAllBytes(SourceWorkspace.SourceFiles.Resolve(Root, path)); }
+              try { Dependencies[path] = ModSources.ReadAllBytes(SourceWorkspace.SourceFiles.Resolve(Root, path)); }
               catch (Exception readError) when (readError is IOException or UnauthorizedAccessException) { }
           }
         }

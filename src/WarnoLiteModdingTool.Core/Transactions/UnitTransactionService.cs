@@ -22,6 +22,8 @@ public sealed class UnitTransactionService(UnitApplyPlanner? planner = null)
         DraftStore draftStore,
         CancellationToken cancellationToken = default)
     {
+        if (preview.TemplateDigest != ModSources.Open(preview.ProjectRoot, true)?.Digest)
+            throw new TransactionValidationException("基础包已变化，请重新预览 / Template changed");
         if (preview.SourceSnapshot is not null) return await SourceWorkspace.SourceTransactions.Commit(preview, draftStore, cancellationToken);
         using var projectGate = ProjectWriteGate.Enter(preview.ProjectRoot);
         SourceWorkspace.SourceTransactions.EnsureRecovered(preview.ProjectRoot);
@@ -43,7 +45,7 @@ public sealed class UnitTransactionService(UnitApplyPlanner? planner = null)
                 ? SourceWorkspace.SourceFiles.Discover(preview.ProjectRoot).Files.Select(f => f.Path).Where(p => SourceWorkspace.SourceFiles.IsNdf(p) && !p.StartsWith(".warno-editor/", StringComparison.OrdinalIgnoreCase) && !p.StartsWith(".git/", StringComparison.OrdinalIgnoreCase))
                 : Units.UnitProjectGraph.InputFiles(preview.ProjectRoot);
             var paths=inputs.Append(Units.UnitCreationHistory.LedgerPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            if(!paths.SetEquals(unitDependencies.Keys) || !preview.FullNdfReview && unitDependencies.Any(p=>!(File.Exists(Path.Combine(preview.ProjectRoot,p.Key))?File.ReadAllBytes(Path.Combine(preview.ProjectRoot,p.Key)):Array.Empty<byte>()).AsSpan().SequenceEqual(p.Value)))
+            if(!paths.SetEquals(unitDependencies.Keys) || !preview.FullNdfReview && unitDependencies.Any(p=>!(ModSources.Exists(Path.Combine(preview.ProjectRoot,p.Key))?ModSources.ReadAllBytes(Path.Combine(preview.ProjectRoot,p.Key)):Array.Empty<byte>()).AsSpan().SequenceEqual(p.Value)))
                 throw new TransactionValidationException("单位或能力引用在预览后变化，请重新预览");
             if(preview.DraftReview is not null && System.Text.Json.JsonSerializer.Serialize(preview.DraftReview) != System.Text.Json.JsonSerializer.Serialize(draftStore.Operations))
                 throw new TransactionValidationException("关联草稿在预览后变化，请重新预览");
@@ -63,13 +65,13 @@ public sealed class UnitTransactionService(UnitApplyPlanner? planner = null)
             if (!paths.SetEquals(preview.WeaponReadDependencies.Keys))
                 throw new TransactionValidationException("武器关联文件集已变化，请重新预览 / Weapon dependency file set changed; preview again");
             foreach (var pair in preview.WeaponReadDependencies.Where(p => !preview.Files.Any(f => f.RelativePath.Equals(p.Key, StringComparison.OrdinalIgnoreCase))))
-                if (!File.ReadAllBytes(TextFileSnapshot.ResolveInsideRoot(preview.ProjectRoot, pair.Key)).AsSpan().SequenceEqual(pair.Value))
+                if (!ModSources.ReadAllBytes(TextFileSnapshot.ResolveInsideRoot(preview.ProjectRoot, pair.Key)).AsSpan().SequenceEqual(pair.Value))
                     throw new TransactionValidationException("武器关联在预览后变化，请重新预览 / Weapon dependencies changed; preview again: " + pair.Key);
         }
         foreach(var pair in preview.PictureReadDependencies)
         {
             var path=TextFileSnapshot.ResolveInsideRoot(preview.ProjectRoot,pair.Key);
-            if(!(File.Exists(path)?File.ReadAllBytes(path):Array.Empty<byte>()).AsSpan().SequenceEqual(pair.Value))
+            if(!(ModSources.Exists(path)?ModSources.ReadAllBytes(path):Array.Empty<byte>()).AsSpan().SequenceEqual(pair.Value))
                 throw new TransactionValidationException("图片在预览后变化，请重新预览");
         }
         if(preview.ReadDependencies.Count>0)
@@ -280,7 +282,7 @@ public sealed class UnitTransactionService(UnitApplyPlanner? planner = null)
                 VerifyCurrentFile(change);
                 if (change.Action == PlannedFileAction.Write)
                 {
-                    File.Move(temporaryFiles[change.RelativePath], change.FullPath, true);
+                    File.Move(temporaryFiles[change.RelativePath], change.FullPath, change.Existed);
                 }
                 else if (File.Exists(change.FullPath))
                 {
@@ -403,6 +405,9 @@ public sealed class UnitTransactionService(UnitApplyPlanner? planner = null)
             {
                 var change = changes.Single(item => string.Equals(item.RelativePath, relativePath, StringComparison.OrdinalIgnoreCase));
                 var file = manifest.Files.Single(item => string.Equals(item.RelativePath, relativePath, StringComparison.OrdinalIgnoreCase));
+                if (change.Action == PlannedFileAction.Write && (!File.Exists(change.FullPath) ||
+                    !File.ReadAllBytes(change.FullPath).AsSpan().SequenceEqual(change.CandidateBytes)))
+                    throw new IOException("提交后出现外部修改，保留当前文件 / External edit after commit: " + relativePath);
                 if (file.Existed)
                 {
                     var original = backupStore.ReadOriginal(manifest.BackupId, file);

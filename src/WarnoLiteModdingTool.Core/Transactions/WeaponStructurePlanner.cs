@@ -86,7 +86,7 @@ public static class WeaponStructurePlanner
                     return addition with { Body = WeaponStructureSyntax.Set(rebased, "TMountedWeaponDescriptor", chosenAmmo) };
                 }).ToList() };
                 var ammoOverrides = PlanAmmo(root, graph, local, weapons, files, units.Localisation);
-                var rendered = WeaponStructureRenderer.Render(local, currentBody, ammoOverrides);
+                var rendered = WeaponStructureRenderer.Render(local, currentBody, ammoOverrides, weapons);
                 var final = new WeaponStructureSyntax(rendered); var updatedUnit = ub;
                 if (!final.Mounts.Any())
                 {
@@ -160,6 +160,8 @@ public static class WeaponStructurePlanner
             {
                 var field = candidate.Field(change.Key) ?? throw new TransactionValidationException("弹药字段已不存在");
                 var old = ammo.Field(change.Key)!;
+                if (!old.CanEdit || old.EntityMotion)
+                    throw new TransactionValidationException("请先应用槽位草稿，再从武器页修改实体参数 / Apply the slot plan before editing entity fields");
                 if (!WeaponValueConverter.TryFormat(field, change.Value, out var value, out var raw, out var error)) throw new TransactionValidationException(error);
                 if (field.RawValue != old.RawValue && field.RawValue != raw) throw new TransactionValidationException("共享与局部弹药目标冲突");
                 finalValues[field.Key] = value;

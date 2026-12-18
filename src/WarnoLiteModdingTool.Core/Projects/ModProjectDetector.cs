@@ -94,7 +94,7 @@ public sealed class ModProjectDetector
     {
         var modsRoot = Directory.GetParent(layout.RootPath)?.FullName;
         var gameRoot = modsRoot is null ? null : Directory.GetParent(modsRoot)?.FullName;
-        var python = modsRoot is null ? null : Path.Combine(modsRoot, "Utils", "Python", "python.exe");
+        var python = OfficialKit.Python(modsRoot, Path.Combine(layout.RootPath,"GenerateMod.bat"));
         var scripts = modsRoot is null ? null : Path.Combine(modsRoot, "Utils", "Scripts");
         var game = gameRoot is null ? null : Path.Combine(gameRoot, "WARNO.exe");
         return
@@ -118,7 +118,7 @@ public sealed class ModProjectDetector
                 "UploadMod.bat",
                 [
                     (game, "WARNO.exe"),
-                    (python, "WARNO Mod 工具 Python"),
+                    (OfficialKit.Python(modsRoot, Path.Combine(layout.RootPath,"UploadMod.bat")), "Python 3"),
                     (scripts is null ? null : Path.Combine(scripts, "CreateModBackup.py"), "CreateModBackup.py")
                 ])
         ];
@@ -136,6 +136,9 @@ public sealed class ModProjectDetector
         {
             return new OfficialCommandCapability(key, displayName, fileName, null, $"未发现 {fileName}");
         }
+
+        if (key == "generate" && OfficialKit.GenerationError(projectRoot) is {} reason)
+            return new OfficialCommandCapability(key, displayName, fileName, null, reason);
 
         var missing = dependencies
             .Where(item => item.Path is null || !File.Exists(item.Path))

@@ -1,5 +1,11 @@
 # 开发与构建 / Development and building
 
+## 2.12.0 WARNO 217301
+
+运行测试程序 `--test 217301` 验证源码和规则首次覆盖、基础变化、武器挂载和实体运动。`--modern-ui` 使用合成项目验证 WPF。测试不依赖本机游戏或 Exp。手工对照使用独立临时副本，禁止将游戏样本加入发行包。
+
+Run the test executable with `--test 217301` for synthetic override, template, mount and missile tests, or `--modern-ui` for WPF coverage. Keep optional game samples outside the release.
+
 ## 2.11.10 创建单位引用基线 / Unit creation reference baseline
 
 `UnitCreation.Plan` returns operation-local, baseline-validated origins. `WeaponSafety.Creation.cs` uses existing graph indexes and check results to match inherited unresolved references by exact value and multiplicity, verify unchanged declaration evidence and scope, and compare unchanged unverified deployment inputs. Raw source validation supplies no origins. Known errors remain errors; inherited references remain explicitly unverified. No persistent cache, graph pass, parser pass or draft format is added.
@@ -12,7 +18,7 @@
 
 ## 开发环境
 
-本文对应根目录的 **2.11.10 / .NET 8 / WPF** 工程。普通用户请下载便携包并阅读[使用教程](使用教程.md)，不需要安装开发工具。
+本文对应根目录的 **2.12.0 / .NET 8 / WPF** 工程。普通用户请下载便携包并阅读[使用教程](使用教程.md)，不需要安装开发工具。
 
 - Windows 与 Microsoft .NET 8 x64 SDK。
 - 源码编辑依赖 AvalonEdit 6.3.1.120（[MIT](licenses/AvalonEdit-MIT.txt)），组件随自包含包分发，不要求用户安装 IDE 或 WebView2。源码专项：测试程序 `--source`；实际 WPF：`--source-ui`；合成大文件：`--source-perf`；旧版拒读：`--source-old-reader <旧Core.dll>`。
@@ -68,7 +74,7 @@ dotnet publish src/WarnoLiteModdingTool.App/WarnoLiteModdingTool.App.csproj -c R
 
 - 按当前实现更新两份教程，同步步骤、作用域和限制；教程描述当前能力，版本变化集中写入发布说明。
 - README 保留短流程和文档入口，不再逐版本累加操作说明。
-- 当前教程面向根目录活动工程（现为 2.11.10），不将封存 v2 等实验工程的依赖或功能写入其使用说明。
+- 当前教程面向根目录活动工程（现为 2.12.0），不将封存 v2 等实验工程的依赖或功能写入其使用说明。
 
 ---
 
@@ -76,7 +82,7 @@ dotnet publish src/WarnoLiteModdingTool.App/WarnoLiteModdingTool.App.csproj -c R
 
 ## Development environment
 
-This document covers the root **2.11.10 / .NET 8 / WPF** project. End users should download the portable release and read the [user guide](USER_GUIDE.md); developer tools are not required.
+This document covers the root **2.12.0 / .NET 8 / WPF** project. End users should download the portable release and read the [user guide](USER_GUIDE.md); developer tools are not required.
 
 - Windows and the Microsoft .NET 8 x64 SDK.
 - Source editing uses AvalonEdit 6.3.1.120 ([MIT](licenses/AvalonEdit-MIT.txt)), bundled with the portable app; no external IDE or WebView2 is required. Test switches: `--source`, `--source-ui`, `--source-perf`, and `--source-old-reader <old Core.dll>`.
@@ -124,7 +130,7 @@ Public user documents live at the root and belong in version control; internal `
 
 - Update both guides together, including steps, scope and limits. Guides describe current behavior; release notes record changes by version.
 - Keep the README focused on the short workflow and navigation instead of appending version-specific instructions.
-- These guides cover the active root project (now 2.11.10); keep the archived v2 and other experimental projects' dependencies and features separate.
+- These guides cover the active root project (now 2.12.0); keep the archived v2 and other experimental projects' dependencies and features separate.
 
 
 ### 工作台优化回归 / Workspace optimization checks

@@ -67,6 +67,8 @@ public static class SourceNavigation
         {
             IEnumerable<NdfValueSpan> spans = definition.Constructor.Length == 0 ? doc.FindNamedValues(field)
                 : doc.FindConstructors(definition.Constructor).SelectMany(c => doc.FindDirectAssignments(c, field));
+            if (definition.Number == 55 && spans.Count() == 1 && doc.Raw(spans.Single()) == "~/LBUToGRUConversionFactor")
+                spans = doc.FindNamedValues(field);
             if (definition.MapKey is {} mapKey) spans = spans.SelectMany(doc.ReadMapEntries).Where(e => doc.Raw(e.Key) == mapKey).Select(e => e.Value);
             foreach (var span in spans) Visit(span, field);
         }

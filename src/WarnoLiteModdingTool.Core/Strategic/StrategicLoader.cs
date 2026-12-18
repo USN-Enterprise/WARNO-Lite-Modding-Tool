@@ -44,7 +44,7 @@ public sealed class StrategicLoader
             { workspace.Diagnostics.Add($"{obj.Name}: {ex.Message}"); }
         }
         workspace.HasRoster = new[] { "StrategicPacks.ndf", "StrategicDecks.ndf", "StrategicCombatGroups.ndf" }
-            .All(name => File.Exists(Path.Combine(workspace.Root, DirectoryPath, name)));
+            .All(name => ModSources.Exists(Path.Combine(workspace.Root, DirectoryPath, name)));
         var pawnLinks = pawns.GroupBy(p => NdfSyntaxDocument.Unquote(Read(p.Text, "TDeckModuleDescriptor", "DeckIdentifier")))
             .ToDictionary(g => g.Key, g => g.ToArray(), StringComparer.Ordinal);
         foreach (var deck in workspace.Decks.Values)
@@ -189,7 +189,7 @@ public sealed class StrategicLoader
             var path = paths.Single();
             workspace.CsvPaths[kind] = Path.GetRelativePath(workspace.Root, path).Replace('\\', '/');
             var names = new Dictionary<string, string>(StringComparer.Ordinal);
-            if (File.Exists(path))
+            if (ModSources.Exists(path))
             {
                 var csv = TextFileSnapshot.Load(workspace.Root, workspace.CsvPaths[kind], FormalTextFileKind.Csv);
                 foreach (var group in SemicolonCsvDocument.Parse(csv.Text).Rows.Where(r => r.Fields.Count >= 2).Skip(1).GroupBy(r => r.Fields[0].Value))

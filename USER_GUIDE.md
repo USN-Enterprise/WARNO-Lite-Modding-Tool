@@ -1,8 +1,15 @@
 # WARNO Lite Modding Tool User Guide
 
-For version **2.11.10**, Windows x64. Available fields and features depend on the selected Mod's data and structure.
+For version **2.12.0**, Windows x64. Available fields and features depend on the selected Mod's data and structure.
 
 [Home](README.md#english) · [中文教程](使用教程.md) · [Release notes](RELEASE_NOTES.md#english)
+
+## Opening a 217301 Mod
+
+1. Select the Mod root containing `base.zip` and `GenerateMod.bat`. You can browse inherited NDFs even with an almost empty `GameData` folder. A local file overrides the entire matching template file. Standalone projects use their own files.
+2. Review the scope and new files in Draft overview. The first apply creates a full override. Restoring that backup removes the newly created override. Keep edits out of `base/` because official generation rebuilds it. Keep the original project and backups and review drafts again if the template changes.
+3. In Weapons, select a unit and mount to change the name. Professional mode exposes existing caliber, category, description, traits and image fields. Review display values after swapping ammo. Ambiguous matches retain the original values.
+4. For entity-only missiles, speed and acceleration apply to both movement configurations. Apply new slot structures first, then edit locally in Weapons or across references in Ammunition. Use 2.12.0 for schema 11 drafts. Older projects keep their existing structure. This build does not migrate them automatically.
 
 ## Contents
 
@@ -59,7 +66,7 @@ For a first exercise, consider a dedicated test Mod. Transaction backups preserv
 3. Run `WarnoLiteModdingTool.exe`. Only one instance is allowed in the same Windows login session. If it reports that it is already running, return to the existing window.
 4. Before upgrading, close the old version normally. Extract the new version into a fresh directory. Drafts and transaction backups are stored inside the target Mod, not the editor installation.
 
-This guide describes the local 2.11.10 portable build. The public download may differ; consult its release notes as well.
+This guide covers the 2.12.0 portable release. For other versions, see the release notes included in the package.
 
 In 2.11.9, ordinary draft preview computation offers Cancel preview. Cancelling retains drafts and does not change formal files. Once formal application starts, the transaction follows its backup and recovery procedure. The first opening after upgrading rebuilds performance caches; existing drafts and backups remain available.
 
@@ -264,7 +271,7 @@ For batch editing:
 
 Unused Ammo and projects containing only ammunition files are supported. The old standalone weapon-batch window has been removed. Existing historical batches can still be applied or removed in the draft center; do not follow old instructions that ask you to open that window.
 
-**Linked missile movement (2.11.6):** projectile speed and maximum acceleration drafts include the Ammo field and the linked entity's DefaultConfig and UncontrollableConfig. Fixed values set all three; arithmetic and percentages use each field's own effective current value, with existing professional rounding and limits. Speed and acceleration remain independent. Opening a project preserves differences; undo restores each original value.
+**Legacy dual-layer missile movement (2.11.6):** projectile speed and maximum acceleration drafts include the Ammo field and the linked entity's DefaultConfig and UncontrollableConfig. Fixed values set all three; arithmetic and percentages use each field's own effective current value, with existing professional rounding and limits. Speed and acceleration remain independent. Opening a project preserves differences; undo restores each original value.
 
 Weapon edits retain the selected Unit scope; ammunition edits affect all users of the selected Ammo. Entities shared with other Ammo are isolated when needed, preserving those other users. Review entity and config values in the preview. If a related missile-reference draft changes, re-edit movement before applying. The professional source link offers both the Ammo and its entity.
 
@@ -489,7 +496,7 @@ English mode translates the editor's interface. User-created names, internal ide
 | Launch development mode | Mod Tools | Runs the available official development workflow for the current project |
 | Upload Mod | Mod Tools | Runs the project's official upload workflow; read the confirmation and full output |
 
-Each action independently detects its required scripts and environment. An unavailable action does not make ordinary parameter editing unavailable. The editor does not need an external Python installation; explicitly invoked official BAT files use the game's bundled tools.
+The editor itself requires no external Python installation. Creation and generation check their own scripts and interpreters. New kits may require Python 3 on PATH. Older kits can use bundled tools. Standard modern generation requires matching project and ModData archives. Editing remains available when generation is unavailable.
 
 Before generation, confirm the project path and apply the drafts you want included. Afterward, inspect the exit result and output. Upload may also invoke an official backup; a backup message alone is not proof that upload completed. Editor transaction backups and official workflow backups serve different purposes.
 
@@ -537,7 +544,7 @@ Unit images prioritize custom PNGs in the current Mod; other official images com
 
 Open Problems from the top bar. Mod Problems covers project data, parsing, drafts/transactions and official workflows. Tool Problems covers application exceptions. Copy the full diagnostic with its error ID or open the log directory. Ignoring a problem affects its display, not application validation.
 
-For reports to **QQ group 1013181135**, include the tool version, module, failing step, error ID/full diagnostic and reproduction steps. State the selected scope for shared edits, and include official output for generation issues. Screenshots help locate UI problems but do not replace diagnostic text.
+For reports to **QQ group 285376840**, include the tool version, module, failing step, error ID/full diagnostic and reproduction steps. State the selected scope for shared edits, and include official output for generation issues. Screenshots help locate UI problems but do not replace diagnostic text.
 
 <a id="limits"></a>
 

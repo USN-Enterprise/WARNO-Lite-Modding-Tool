@@ -78,7 +78,7 @@ public static class SourceEditing
             if (!SourceFiles.Equal(current, after)) files.Add(new(op.RelativeSourceFile, SourceFiles.Resolve(root, op.RelativeSourceFile), SourceFiles.IsNdf(op.RelativeSourceFile) ? FormalTextFileKind.Ndf : FormalTextFileKind.Csv, PlannedFileAction.Write, current is not null, current ?? [], after, current is null ? null : File.GetLastWriteTimeUtc(SourceFiles.Resolve(root, op.RelativeSourceFile)), [op.Summary]));
         }
         SourceValidation.KnownCombinations(root,files,operations,messages,token);
-        return new(root, "source-" + Guid.NewGuid().ToString("N"), DateTimeOffset.UtcNow, operations, files, messages) { SourceSnapshot = snapshot, SourceCatalogErrors = catalog.Errors.ToArray(), DraftReview = store.Operations.ToArray() };
+        return ModSources.Bind(new(root, "source-" + Guid.NewGuid().ToString("N"), DateTimeOffset.UtcNow, operations, files, messages) { SourceSnapshot = snapshot, SourceCatalogErrors = catalog.Errors.ToArray(), DraftReview = store.Operations.ToArray() }, ModSources.Open(root)?.Digest);
     }
     public static string Review(IReadOnlyList<DraftOperation> ops) => SourceFingerprint.Json(ops);
 }

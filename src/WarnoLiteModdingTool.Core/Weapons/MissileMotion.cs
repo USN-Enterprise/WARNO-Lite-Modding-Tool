@@ -9,7 +9,7 @@ namespace WarnoLiteModdingTool.Core.Weapons;
 
 public sealed record MissileMotionBinding(string Unit, string Weapon, int Mount, string Ammo, string Key,
     string Reference, string EntityFile, string Entity, string Body, string DefaultBefore, string DefaultAfter,
-    string UncontrollableBefore, string UncontrollableAfter);
+    string UncontrollableBefore, string UncontrollableAfter, bool EntityOnly = false);
 
 // Each owner stores its own physical baselines. Loading a legacy Ammo edit never creates bindings.
 public static class MissileMotion
@@ -92,7 +92,7 @@ public static class MissileMotion
             var after = Number(calculate?.Invoke(pending?.DefaultAfter ?? before) ?? c.Raw);
             var lostAfter = Number(calculate?.Invoke(pending?.UncontrollableAfter ?? lost) ?? c.Raw);
             bindings.Add(new(c.Unit, c.Weapon, c.Mount, c.Ammo, c.Key, reference, entity.RelativeSourceFile, entity.Name,
-                body, before, after, lost, lostAfter));
+                body, before, after, lost, lostAfter, ammo.Field(c.Key)!.EntityMotion));
         }
         return op with { MissileMotion = bindings };
     }
@@ -106,6 +106,8 @@ public static class MissileMotion
                 throw new TransactionValidationException("导弹联动范围无效 / Invalid missile binding scope");
             var entity = graph.RequireObject(b.EntityFile, b.Entity);
             var ammo = data.Ammo(b.Ammo)!;
+            if (ammo.Field(b.Key)?.EntityMotion != b.EntityOnly)
+                throw new TransactionValidationException("导弹运动字段来源已变化 / Missile field owner changed");
             if (graph.Body(entity) != b.Body || !UnitProjectGraph.Same(AmmoProfessionalValidation.MissileTarget(graph, ammo.Source.RelativeSourceFile, b.Reference), entity))
                 throw new TransactionValidationException("导弹实体基线已变化 / Missile entity baseline changed: " + b.Entity);
             var doc = new NdfSyntaxDocument(b.Body); var field = EntityField(b.Key);
@@ -205,6 +207,7 @@ public static class MissileMotion
             if (!display.StartsWith('\n')) return display;
             var legacy = ops.Any(o => o.TargetKind == DraftTargetKind.AmmoField && o.ObjectName == ammoName && o.FieldKey == key && !Has(o)) ||
                 ops.Where(o => o.TargetKind == DraftTargetKind.WeaponBatch && !Has(o)).SelectMany(WeaponBatch.ReadCells).Any(c => c.Ammo == ammoName && c.Key == key);
+            if (ammo.Field(key)?.EntityMotion == true) return "导弹实体 · 默认与失控配置 / Entity only · default and uncontrollable" + display;
             return (legacy ? "旧草稿仅Ammo，未联动实体 / Legacy draft edits Ammo only" : "联动Ammo、默认/失控运动 / Links Ammo and default/uncontrollable movement") +
                 display;
         }

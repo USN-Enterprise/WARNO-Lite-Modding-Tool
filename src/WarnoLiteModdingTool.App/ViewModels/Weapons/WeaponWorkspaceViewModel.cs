@@ -63,7 +63,7 @@ public sealed class WeaponWorkspaceViewModel : ObservableObject
     private void RebuildSections()
     {
         FieldSections.Clear();
-        foreach (var section in FieldSectionBuilder.Build(Fields.Where(f => (Localisation.UiText.T(f.Label) + " " + f.OriginalParameter + " " + f.Label).Contains(FieldSearch, StringComparison.OrdinalIgnoreCase)), f => f.Section, f => f.Group)) FieldSections.Add(section);
+        foreach (var section in FieldSectionBuilder.Build(Fields.Where(f => (Localisation.UiText.T(f.Label) + " " + f.OriginalParameter + " " + f.FieldPath + " " + f.Label).Contains(FieldSearch, StringComparison.OrdinalIgnoreCase)), f => f.Section, f => f.Group)) FieldSections.Add(section);
     }
 
     public ObservableCollection<FieldSectionViewModel<WeaponFieldViewModel>> FieldSections { get; }
@@ -167,6 +167,7 @@ public sealed class WeaponWorkspaceViewModel : ObservableObject
             var ammo = SelectedMount.Mount.AmmoName;
             var ammoWeapons = _data.References.AmmoWeapons.GetValueOrDefault(ammo) ?? [];
             var ammoUnits = _data.References.AmmoUnits.GetValueOrDefault(ammo) ?? [];
+            if (Localisation.UiText.Current.English) return $"Weapon: {weaponUnits.Count} units · Ammo: {ammoWeapons.Count} weapons / {ammoUnits.Count} units";
             return $"Weapon：{weaponUnits.Count} 个 Unit · Ammo：{ammoWeapons.Count} 个 Weapon / {ammoUnits.Count} 个 Unit";
         }
     }
@@ -380,6 +381,11 @@ public sealed class WeaponWorkspaceViewModel : ObservableObject
             ContextWeaponName: weaponName,
             ContextIndex: mountIndex, InsertAmmoField: viewModel.Field.IsMissing);
 
+        if (MountDisplay.IsName(operation.FieldKey))
+        {
+            var token = _draftStore.Operations.FirstOrDefault(o => o.Id == operation.Id)?.NameToken ?? _transactions.Data.Localisation.GenerateToken();
+            operation = operation with { NameToken = token, TargetRaw = "'" + token + "'", RequiresNameTokenChange = true };
+        }
         operation = await Task.Run(() => ApBinding.Prepare(_data, _draftStore.Operations, operation));
         // Restoring an existing draft to its Ammo baseline removes the complete owned group.
         var restoringMotion = MissileMotion.IsParameter(operation.FieldKey) && operation.TargetRaw == operation.BaselineRaw && _draftStore.Operations.Any(o => o.Id == operation.Id);
@@ -400,7 +406,7 @@ public sealed class WeaponWorkspaceViewModel : ObservableObject
 
         _feedback.Refresh(Fields, _data, _draftStore.Operations, SelectedUnit?.InternalName ?? "", SelectedWeapon?.Name ?? "", SelectedMount?.Mount.Index ?? -1);
         _transactions.RefreshExternalDraftState();
-        _setStatus($"Weapon/Ammo 草稿已保存 · {_draftStore.Operations.Count} 项 · 正式 Mod 文件未改变");
+        _setStatus(Localisation.UiText.Current.English ? $"Saved {_draftStore.Operations.Count} drafts. Mod files unchanged." : $"Weapon/Ammo 草稿已保存 · {_draftStore.Operations.Count} 项 · 正式 Mod 文件未改变");
     }
 
     private DraftEditScope ToScope() => SelectedScope switch

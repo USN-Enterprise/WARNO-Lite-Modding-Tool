@@ -40,7 +40,15 @@ public sealed class UnitApplyPlanner(
         return await PrepareCoreAsync(projectRoot, operations, scope, cancellationToken, progress);
     }
 
-    private async Task<ApplyPreview> PrepareCoreAsync(string projectRoot, IReadOnlyList<DraftOperation> operations,
+    private async Task<ApplyPreview> PrepareCoreAsync(string root, IReadOnlyList<DraftOperation> operations,
+        ProjectReadScope reads, CancellationToken token, IProgress<MissileRepairProgress>? progress)
+    {
+        var digest = ModSources.Open(root, true)?.Digest;
+        var preview = await PlanAsync(root, operations, reads, token, progress);
+        return ModSources.Bind(preview, digest);
+    }
+
+    private async Task<ApplyPreview> PlanAsync(string projectRoot, IReadOnlyList<DraftOperation> operations,
         ProjectReadScope readSnapshot, CancellationToken cancellationToken, IProgress<MissileRepairProgress>? repairProgress)
     {
         if (operations.Any(o => o.TargetKind == DraftTargetKind.SourceFile))

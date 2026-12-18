@@ -64,6 +64,7 @@ public sealed record WeaponFieldValue(
     string InsertSuffix = "")
 {
     public string Key => Definition.Key;
+    public bool EntityMotion => Location.FieldPath.StartsWith("TGuidedMissileMovementModuleDescriptor.", StringComparison.Ordinal);
     public bool CanEdit => State != WeaponFieldState.Unavailable;
     public bool IsMissing => State == WeaponFieldState.Missing;
 }
@@ -108,7 +109,10 @@ public sealed record MountedWeaponRecord(
     string EffectTag,
     string WeaponAlternative,
     string AnimationKeys,
-    string PresentationReferences);
+    string PresentationReferences)
+{
+    public string? LocalName { get; init; }
+}
 
 public sealed class WeaponRecord
 {

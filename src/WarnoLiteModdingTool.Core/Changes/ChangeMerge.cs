@@ -222,7 +222,7 @@ public static partial class ChangeMerge
                 if (ammo is not null) { numeric = true; integer = ammo.ValueKind == WeaponValueKind.Integer; nonNegative = ammo.NonNegative; }
             }
             if (type == "TStairsDamageTypeEvolutionOverRangeDescriptor" && field is "DistanceGRU" or "AP") { numeric = true; nonNegative = true; }
-            var rule = RuleCatalog.All.FirstOrDefault(r => r.Constructor == type && r.Fields.Split(';').Contains(field) && (r.MapKey is null || r.MapKey == map));
+            var rule = RuleCatalog.Locations.FirstOrDefault(r => r.Constructor == type && r.Fields.Split(';').Contains(field) && (r.MapKey is null || r.MapKey == map));
             if (rule is not null)
             {
                 try
@@ -239,7 +239,7 @@ public static partial class ChangeMerge
     private static Dictionary<string, Cell> GlobalCells(string source)
     {
         var cells = new Dictionary<string, Cell>();
-        foreach (var r in RuleCatalog.All.Where(r => r.Constructor.Length == 0))
+        foreach (var r in RuleCatalog.Locations.Where(r => r.Constructor.Length == 0))
         {
             try
             {
@@ -356,7 +356,7 @@ public static partial class ChangeMerge
         if (stack.Count != 0) throw new InvalidDataException("NDF 括号未闭合 / Unclosed NDF brackets: " + path);
         foreach (var c in Objects(text).Values.SelectMany(o => Cells(o.Text).Values).Concat(Cells(text).Values).Where(c => c.Numeric)) ValidateQuantity(c);
         ValidateMapKeys(doc, path);
-        foreach (var rule in RuleCatalog.All.Where(r => r.RelativePath.Equals(path, StringComparison.OrdinalIgnoreCase) && r.Number != 54))
+        foreach (var rule in RuleCatalog.Locations.Where(r => r.RelativePath.Equals(path, StringComparison.OrdinalIgnoreCase) && r.Number != 54))
         {
             RuleGroup group;
             try { group = RuleWorkspace.Read(rule, text); } catch (InvalidDataException) { continue; }

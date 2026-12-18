@@ -84,17 +84,18 @@ public static class ChangeCapture
         }
         private IEnumerable<string> Enumerate()
         {
+            var template = ModSources.Open(_root, true);
             var result = new List<string>(); var pending = new Stack<string>(); pending.Push(_root);
             while (pending.TryPop(out var directory))
                 foreach (var entry in Directory.EnumerateFileSystemEntries(directory).Order(StringComparer.OrdinalIgnoreCase))
                 {
                     var path = ChangePaths.Normalize(Path.GetRelativePath(_root, entry));
-                    if (ChangePaths.Excluded(path)) { ExcludedPaths.Add(path); continue; }
+                    if (ChangePaths.Excluded(path) || template is not null && path.Equals("base", StringComparison.OrdinalIgnoreCase)) { ExcludedPaths.Add(path); continue; }
                     ChangePaths.NoLinks(entry);
                     if (Directory.Exists(entry)) pending.Push(entry); else result.Add(path);
                     if (result.Count > ChangePackageStore.MaxEntries) throw new IOException("文件过多 / Too many files");
                 }
-            return result.Order(StringComparer.OrdinalIgnoreCase);
+            return result.Union(template?.Paths ?? [], StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase);
         }
         public byte[]? Read(string path)
         {
@@ -106,10 +107,10 @@ public static class ChangeCapture
             else
             {
                 var full = ChangePaths.Resolve(_root, path);
-                if (File.Exists(full))
+                if (ModSources.Exists(full))
                 {
-                    if (new FileInfo(full).Length > ChangePackageStore.MaxFileBytes) throw new IOException("文件超过 256 MiB / File exceeds 256 MiB: " + path);
-                    bytes = File.ReadAllBytes(full);
+                    if (File.Exists(full) && new FileInfo(full).Length > ChangePackageStore.MaxFileBytes) throw new IOException("文件超过 256 MiB / File exceeds 256 MiB: " + path);
+                    bytes = ModSources.ReadAllBytes(full);
                 }
             }
             _read[path] = ContentStamp.Of(bytes); return bytes;

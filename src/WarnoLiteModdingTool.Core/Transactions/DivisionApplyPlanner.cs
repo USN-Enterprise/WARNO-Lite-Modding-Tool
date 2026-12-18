@@ -443,7 +443,7 @@ public sealed class DivisionApplyPlanner
         var relative = Normalize(location.RelativeSourceFile);
         return candidates.TryGetValue(relative, out var candidate)
             ? candidate
-            : File.ReadAllText(TextFileSnapshot.ResolveInsideRoot(projectRoot, relative));
+            : ModSources.ReadAllText(TextFileSnapshot.ResolveInsideRoot(projectRoot, relative));
     }
 
     private static bool Same<T>(T left, T right) =>

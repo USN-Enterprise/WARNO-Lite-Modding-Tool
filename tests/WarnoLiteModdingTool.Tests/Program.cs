@@ -31,6 +31,7 @@ internal static partial class Program
     private static async Task<int> Main(string[] args)
     {
         VanillaNames.Replace(SyntheticNames());
+        if (args is ["--modern-ui"]) { await MissileMotionUi(true); return 0; }
         if (args is ["--creation-safety-ui"]) { await UnitCreationSafetyUi(); return 0; }
         if (args is ["--overall-performance-core"]) { await OverallPerformanceCore(); Console.WriteLine("PASS overall performance core"); return 0; }
         if (args is ["--overall-performance-ui", var perfUiRoot, var perfUiOutput, var perfUiRounds])
@@ -231,6 +232,9 @@ internal static partial class Program
             ("2.11.5 AP联动所有权与冲突", ApBindingGuards),
             ("2.11.5 AP联动两种批量入口", ApBindingBatches),
             ("2.11.5 AP联动失败恢复及旧配置", ApBindingRecovery),
+            ("217301 源码首次覆盖和基础变化", ModernSource),
+            ("217301 模板继承和规则覆盖", ModernOverrides),
+            ("217301 实体运动与挂载", ModernWeapons),
             ("距离比例尺定位与边界", DistanceScaleContracts),
             ("距离比例尺提交与恢复", DistanceScaleTransactions),
             ("公路倍率字段、批量与边界", RoadSpeedContracts),

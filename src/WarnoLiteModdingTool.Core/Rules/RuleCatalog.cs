@@ -7,6 +7,13 @@ public sealed record RuleDefinition(int Number, string Label, string File, strin
 }
 public static class RuleCatalog
 {
+    public static RuleDefinition Modern(RuleDefinition d) => d.Number switch
+    {
+        >= 1 and <= 12 => d with { File = "WargameMatchSetupConstantes.ndf", Constructor = "TWargameMatchSetupTunableConstante" },
+        >= 14 and <= 16 => d with { File = "WargameConstantes.ndf" },
+        _ => d
+    };
+    public static IEnumerable<RuleDefinition> Locations => All.Concat(All.Select(Modern)).Distinct();
     public static IReadOnlyList<RuleDefinition> All { get; } = [
         new(1, "默认初始资金", "GDConstants.ndf", "TWargameTunableConstante", "DefaultArgentInitial", null),
         new(2, "初始资金选项", "GDConstants.ndf", "TWargameTunableConstante", "ArgentInitialSetting", null),

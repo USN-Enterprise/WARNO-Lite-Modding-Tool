@@ -38,7 +38,7 @@ public sealed class ModCreationService
         var required = new (string Path, string Label)[]
         {
             (Path.Combine(root, "CreateNewMod.bat"), "CreateNewMod.bat"),
-            (Path.Combine(root, "Utils", "Python", "python.exe"), "Utils/Python/python.exe"),
+            (OfficialKit.Python(root, Path.Combine(root, "CreateNewMod.bat")) ?? "", "Python 3"),
             (Path.Combine(root, "Utils", "Scripts", "CreateNewMod.py"), "Utils/Scripts/CreateNewMod.py"),
             (Path.Combine(root, "ModData", "base.zip"), "ModData/base.zip")
         };

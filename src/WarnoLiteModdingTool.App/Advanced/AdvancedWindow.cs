@@ -83,7 +83,7 @@ public sealed class AdvancedWindow : Window
     {
         foreach (var file in _catalog.Values.GroupBy(o => o.SourceFile))
         {
-            var source = File.ReadAllText(file.Key);
+            var source = WarnoLiteModdingTool.Core.Projects.ModSources.ReadAllText(file.Key);
             foreach (var obj in file)
             {
                 if (obj.CharacterOffset + obj.CharacterLength > source.Length) continue;
