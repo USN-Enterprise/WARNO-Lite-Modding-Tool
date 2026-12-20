@@ -252,7 +252,9 @@ public sealed class UnitFieldViewModel : ObservableObject
             field.Definition.ShortHint,
             field.DisplayValue,
             field.RawValue,
-            draftStoreBlocked ? "现有草稿不可解析；请先清空" : forceReadOnly ? "步兵护甲族的装甲索引固定为 1" :
+            draftStoreBlocked ? "现有草稿不可解析；请先清空" : forceReadOnly && (field.Definition.Key is "experience.type" or "deployment.shift" || field.Definition.Key.StartsWith("recon.optics.", StringComparison.Ordinal)) ? Localisation.UiText.T("特性与实际能力") :
+                forceReadOnly && field.Definition.Key is "structure.tags" or "structure.upgradeFrom" ? Localisation.UiText.T("新增单位") :
+                forceReadOnly ? "步兵护甲族的装甲索引固定为 1" :
                 field.Definition.CanInsertWhenMissing && field.Availability == UnitFieldAvailability.Missing ? "缺少字段；编辑后将通过草稿安全补建" : field.Reason,
             (field.CanEdit || field.Definition.CanInsertWhenMissing && field.Availability == UnitFieldAvailability.Missing) && !draftStoreBlocked && !forceReadOnly,
             field.Definition.EditorKind == UnitEditorKind.Choice && field.Definition.ValueKind is not (UnitValueKind.PathList or UnitValueKind.StringList) && field.Definition.Key != "structure.role" ||

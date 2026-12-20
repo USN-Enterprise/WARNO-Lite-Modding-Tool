@@ -137,7 +137,13 @@ public sealed class TextFileSnapshot
         string text;
         try
         {
-            text = encoding.GetString(bytes, contentOffset, bytes.Length - contentOffset);
+            if (kind == FormalTextFileKind.Ndf && ProjectReadScope.Current != null)
+            {
+                // The scope already decoded this exact byte array for indexing. Keep strict validation.
+                _ = StrictUtf8NoBom.GetCharCount(bytes);
+                text = ProjectReadScope.ReadAllText(fullPath);
+            }
+            else text = encoding.GetString(bytes, contentOffset, bytes.Length - contentOffset);
         }
         catch (DecoderFallbackException exception)
         {

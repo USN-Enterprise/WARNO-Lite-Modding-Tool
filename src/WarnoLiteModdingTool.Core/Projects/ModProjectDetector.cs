@@ -25,7 +25,8 @@ public sealed class ModProjectDetector
             return Unrecognized(layout, "所选文件夹不存在。");
         }
 
-        if (!Directory.Exists(layout.GameDataPath))
+        if (!Directory.Exists(layout.GameDataPath) && !Directory.Exists(Path.Combine(rootPath, "CommonData"))
+            && ModSources.Open(rootPath) == null)
         {
             return Unrecognized(layout, "未找到 GameData，无法识别为 WARNO Mod 根目录。");
         }
@@ -33,6 +34,8 @@ public sealed class ModProjectDetector
         var diagnostics = new List<string>();
         var dictionaries = DiscoverLocalisationDictionaries(layout.LocalisationPath, diagnostics);
         var capabilities = _modules.Select(module => module.Probe(layout)).ToArray();
+        if (!Directory.Exists(layout.GameDataPath) && !capabilities.Any(m => m.CanScan))
+            return Unrecognized(layout, "未找到可用的 GameData 或 CommonData / No supported project data found");
         var officialCommands = ProbeOfficialCommands(layout);
         var availableCount = capabilities.Count(capability => capability.CanScan);
 
@@ -70,15 +73,10 @@ public sealed class ModProjectDetector
         string localisationPath,
         ICollection<string> diagnostics)
     {
-        if (!Directory.Exists(localisationPath))
-        {
-            return [];
-        }
-
         try
         {
-            return Directory
-                .EnumerateFiles(localisationPath, "LocalisationDicos.ndf", SearchOption.AllDirectories)
+            return ModSources.Ndf(localisationPath)
+                .Where(path => Path.GetFileName(path).Equals("LocalisationDicos.ndf", StringComparison.OrdinalIgnoreCase))
                 .Select(Path.GetFullPath)
                 .Order(StringComparer.OrdinalIgnoreCase)
                 .ToArray();

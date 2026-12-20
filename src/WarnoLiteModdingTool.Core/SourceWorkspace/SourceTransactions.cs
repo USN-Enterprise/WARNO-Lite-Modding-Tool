@@ -5,8 +5,15 @@ using WarnoLiteModdingTool.Core.Transactions;
 
 namespace WarnoLiteModdingTool.Core.SourceWorkspace;
 
-public sealed record SourceJournalFile(string Path, string? Before, string After);
-public sealed record SourceJournal(int Version, string Id, string State, DateTimeOffset Created, SourceJournalFile[] Files, Dictionary<string, DateTimeOffset> Drafts, string? Error = null, string[]? Validation = null);
+public sealed record SourceJournalFile(string Path, string? Before, string After)
+{
+    public ContentStamp? Original { get; init; }
+    public ContentStamp? Candidate { get; init; }
+}
+public sealed record SourceJournal(int Version, string Id, string State, DateTimeOffset Created, SourceJournalFile[] Files, Dictionary<string, DateTimeOffset> Drafts, string? Error = null, string[]? Validation = null)
+{
+    public string? TemplateDigest { get; init; }
+}
 public static class SourceTransactions
 {
     private const string Folder = ".warno-editor/source-transactions";
@@ -24,14 +31,24 @@ public static class SourceTransactions
     private static SourceJournal Load(string root, string id, bool verifyPayload = true)
     {
         var journal = JsonSerializer.Deserialize<SourceJournal>(File.ReadAllBytes(Path.Combine(DirectoryPath(root, id), "journal.json")), Json) ?? throw new InvalidDataException("事务记录损坏 / Invalid journal");
-        if (journal.Version != 1 || journal.Id != id || journal.Files.Select(f => f.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count() != journal.Files.Length) throw new InvalidDataException("事务版本或路径无效 / Invalid journal version or paths");
-        foreach (var file in journal.Files) { _ = SourceFiles.Resolve(root, file.Path); if (verifyPayload) { Payload(root, id, file.After); if (file.Before is not null) Payload(root, id, file.Before); } }
+        if (journal.Version is not (1 or 2) || journal.Id != id || journal.Files == null || journal.Files.Any(f => f == null) || journal.Files.Select(f => f.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count() != journal.Files.Length) throw new InvalidDataException("事务版本或路径无效 / Invalid journal version or paths");
+        if (verifyPayload)
+            foreach (var file in journal.Files) _ = SourceFiles.Resolve(root, file.Path);
         return journal;
     }
-    private static byte[] Payload(string root, string id, string name)
+    private static byte[]? Payload(string root, SourceJournal journal, SourceJournalFile file, bool original)
+    {
+        var name = original ? file.Before : file.After;
+        var bytes = name == null && original ? null : ReadPayload(root, journal.Id, name ?? "");
+        if (journal.Version >= 2 && ContentStamp.Of(bytes) != (original ? file.Original : file.Candidate))
+            throw new IOException("源码备份损坏 / Source backup integrity check failed: " + file.Path);
+        return bytes;
+    }
+
+    private static byte[] ReadPayload(string root, string id, string name)
     {
         if (!System.Text.RegularExpressions.Regex.IsMatch(name, @"^\d+\.(before|after)\.bin$")) throw new InvalidDataException("无效载荷 / Invalid payload");
-        return File.ReadAllBytes(Path.Combine(DirectoryPath(root, id), name));
+        return File.ReadAllBytes(ChangePaths.Resolve(DirectoryPath(root, id), name));
     }
     private static void Flush(string path, byte[] bytes)
     { using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None); file.Write(bytes); file.Flush(true); }
@@ -56,13 +73,20 @@ public static class SourceTransactions
         {
             token.ThrowIfCancellationRequested(); var file = preview.Files[i];
             var before = file.Existed ? i + ".before.bin" : null; if (before is not null) Flush(Path.Combine(dir, before), file.OriginalBytes);
-            var after = i + ".after.bin"; Flush(Path.Combine(dir, after), file.CandidateBytes); entries.Add(new(file.RelativePath, before, after));
+            var after = i + ".after.bin"; Flush(Path.Combine(dir, after), file.CandidateBytes); entries.Add(new(file.RelativePath, before, after)
+            {
+                Original = ContentStamp.Of(file.Existed ? file.OriginalBytes : null),
+                Candidate = ContentStamp.Of(file.CandidateBytes)
+            });
         }
-        var journal = new SourceJournal(1, preview.BackupId, "Prepared", DateTimeOffset.UtcNow, entries.ToArray(), preview.Operations.ToDictionary(o => o.Id, o => o.UpdatedUtc), Validation: preview.ValidationMessages.ToArray());
+        var journal = new SourceJournal(2, preview.BackupId, "Prepared", DateTimeOffset.UtcNow, entries.ToArray(), preview.Operations.ToDictionary(o => o.Id, o => o.UpdatedUtc), Validation: preview.ValidationMessages.ToArray())
+            { TemplateDigest = preview.TemplateDigest };
         Save(preview.ProjectRoot, journal);
         try
         {
-            await Verify(preview, store, token); journal = journal with { State = "Committing" }; Save(preview.ProjectRoot, journal);
+            await Verify(preview, store, token);
+            VerifyRollback(preview.ProjectRoot, journal);
+            journal = journal with { State = "Committing" }; Save(preview.ProjectRoot, journal);
             for (var i = 0; i < preview.Files.Count; i++)
             {
                 token.ThrowIfCancellationRequested(); var file = preview.Files[i];
@@ -75,7 +99,11 @@ public static class SourceTransactions
         }
         catch (Exception ex)
         {
-            try { Rollback(preview.ProjectRoot, journal); }
+            try
+            {
+                VerifyRollback(preview.ProjectRoot, journal);
+                RestoreFiles(preview.ProjectRoot, journal);
+            }
             catch (Exception recovery) { Save(preview.ProjectRoot, journal with { State = "RecoveryRequired", Error = ex.Message + "\n" + recovery.Message }); throw new IOException("提交失败，需要恢复 / Commit failed; recovery required: " + journal.Id, recovery); }
             throw new IOException("提交失败，已回滚 / Commit failed and rolled back: " + ex.Message, ex);
         }
@@ -108,20 +136,27 @@ public static class SourceTransactions
         try { Flush(temporary, bytes); if (SourceFiles.Resolve(root, path) != full) throw new IOException("路径已变化 / Path changed"); File.Move(temporary, full, overwrite); }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
-    private static void Rollback(string root, SourceJournal journal)
+    private static void VerifyRollback(string root, SourceJournal journal)
     {
+        if (journal.Version >= 2 && journal.Files.Any(f => f.Before == null && SourceFiles.IsNdf(f.Path)) &&
+            ModSources.Open(root, true)?.Digest != journal.TemplateDigest)
+            throw new IOException("源码事务基础包已变化 / Source transaction template changed");
         // Actual bytes also identify a replacement made immediately before a process interruption.
         foreach (var file in journal.Files)
         {
-            var before = file.Before is null ? null : Payload(root, journal.Id, file.Before); var after = Payload(root, journal.Id, file.After); var current = Physical(root, file.Path);
+            var before = Payload(root, journal, file, true); var after = Payload(root, journal, file, false); var current = Physical(root, file.Path);
             if (!SourceFiles.Equal(current, before) && !SourceFiles.Equal(current, after)) throw new IOException("外部内容冲突，原文与候选均保留 / External content conflict; originals and candidates retained: " + file.Path);
         }
+    }
+
+    private static void RestoreFiles(string root, SourceJournal journal)
+    {
         Save(root, journal with { State = "Restoring" });
         foreach (var file in journal.Files.Reverse())
         {
-            var before = file.Before is null ? null : Payload(root, journal.Id, file.Before); var current = Physical(root, file.Path);
+            var before = Payload(root, journal, file, true); var current = Physical(root, file.Path);
             if (SourceFiles.Equal(current, before)) continue;
-            if (!SourceFiles.Equal(current, Payload(root, journal.Id, file.After))) throw new IOException("恢复期间外部内容变化 / External change during recovery: " + file.Path);
+            if (!SourceFiles.Equal(current, Payload(root, journal, file, false))) throw new IOException("恢复期间外部内容变化 / External change during recovery: " + file.Path);
             Write(root, file.Path, before);
         }
         Save(root, journal with { State = "Restored" });
@@ -137,7 +172,10 @@ public static class SourceTransactions
             if (loaded.IsBlocked || drafts.Operations.Count != 0) throw new IOException("恢复已完成批次前，请先处理现有草稿 / Resolve existing drafts before restoring a completed transaction");
         }
         if (journal.State == "Completed" && List(root).Any(j => j.Created > journal.Created && j.State == "Completed" && j.Files.Any(f => journal.Files.Any(old => old.Path.Equals(f.Path, StringComparison.OrdinalIgnoreCase))))) throw new IOException("请先恢复较新的关联事务 / Restore newer overlapping transactions first");
-        try { Rollback(root, journal); } catch (Exception ex) { Save(root, journal with { State = "RecoveryRequired", Error = ex.Message }); throw; }
+        // A rejected preflight leaves a completed batch intact and an interrupted batch pending.
+        VerifyRollback(root, journal);
+        try { RestoreFiles(root, journal); }
+        catch (Exception ex) { Save(root, journal with { State = "RecoveryRequired", Error = ex.Message }); throw; }
     }
     public static async Task Cleanup(SourceJournal journal, DraftStore store)
     {

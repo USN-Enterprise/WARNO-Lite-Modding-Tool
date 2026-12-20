@@ -59,11 +59,14 @@ public sealed class TransactionBackupStore
                     change.Existed,
                     change.OriginalBytes.LongLength,
                     change.OriginalLastWriteUtc,
-                    backupRelativePath));
+                    backupRelativePath)
+                {
+                    OriginalStamp = Changes.ContentStamp.Of(change.Existed ? change.OriginalBytes : null)
+                });
             }
 
             var manifest = new TransactionManifest(
-                1,
+                2,
                 backupId,
                 kind,
                 sourceBackupId,
@@ -73,7 +76,7 @@ public sealed class TransactionBackupStore
                 files,
                 [],
                 operations,
-                null);
+                null) { TemplateDigest = ModSources.Open(ProjectRoot, true)?.Digest };
             await SaveAsync(manifest, cancellationToken);
             return manifest;
         }
@@ -121,11 +124,21 @@ public sealed class TransactionBackupStore
 
         var manifest = JsonSerializer.Deserialize<TransactionManifest>(File.ReadAllText(path), JsonOptions)
             ?? throw new InvalidDataException($"备份清单为空：{backupId}");
-        if (manifest.SchemaVersion != 1 || !string.Equals(manifest.BackupId, backupId, StringComparison.Ordinal))
+        if (manifest.SchemaVersion is not (1 or 2) || !string.Equals(manifest.BackupId, backupId, StringComparison.Ordinal))
         {
             throw new InvalidDataException($"备份清单版本或编号不匹配：{backupId}");
         }
 
+        if (manifest.Files is null || manifest.Files.Any(f => f is null || string.IsNullOrWhiteSpace(f.RelativePath)) ||
+            manifest.Files.Select(f => f.RelativePath).Distinct(StringComparer.OrdinalIgnoreCase).Count() != manifest.Files.Count)
+            throw new InvalidDataException("备份文件清单无效 / Invalid backup file list");
+        foreach (var file in manifest.Files)
+        {
+            if (file.OriginalBackupPath != (file.Existed ? "original/" + file.RelativePath : null) ||
+                manifest.SchemaVersion == 2 && (file.OriginalStamp == null ||
+                    file.OriginalStamp.Presence != (file.Existed ? Changes.FilePresence.Present : Changes.FilePresence.Missing)))
+                throw new InvalidDataException("备份原件信息无效 / Invalid backup entry: " + file.RelativePath);
+        }
         return manifest;
     }
 
@@ -170,18 +183,21 @@ public sealed class TransactionBackupStore
 
     public byte[] ReadOriginal(string backupId, TransactionManifestFile file)
     {
-        if (!file.Existed || file.OriginalBackupPath is null)
+        if (!file.Existed)
         {
             return [];
         }
 
-        var path = ResolveInsideBackup(BackupDirectory(backupId), file.OriginalBackupPath);
+        if (file.OriginalBackupPath is null) throw new InvalidDataException("备份缺少原件路径 / Missing original path");
+        var path = Changes.ChangePaths.Resolve(BackupDirectory(backupId), file.OriginalBackupPath);
         var bytes = File.ReadAllBytes(path);
         if (bytes.LongLength != file.OriginalLength)
         {
             throw new InvalidDataException($"备份原件长度不匹配：{file.RelativePath}");
         }
 
+        if (file.OriginalStamp is not null && file.OriginalStamp != Changes.ContentStamp.Of(bytes))
+            throw new InvalidDataException("备份原件内容校验失败 / Backup integrity check failed: " + file.RelativePath);
         return bytes;
     }
 

@@ -33,7 +33,13 @@ public sealed class UnitTransactionService(UnitApplyPlanner? planner = null)
             throw new TransactionValidationException("草稿存储与应用项目不一致。");
         }
 
-        if (!preview.Operations.All(operation => draftStore.Operations.Any(current => System.Text.Json.JsonSerializer.Serialize(current) == System.Text.Json.JsonSerializer.Serialize(operation))))
+        var currentById = draftStore.Operations.ToDictionary(o => o.Id, StringComparer.Ordinal);
+        // A preview made before the first save may only apply that exact set of operations.
+        // An existing draft always stays bound to its original on-disk revision, including partial applies.
+        var revision = preview.DraftRevision ?? draftStore.PersistedRevision;
+        if (revision is null || (preview.DraftRevision is null && currentById.Count != preview.Operations.Count) ||
+            !preview.Operations.All(operation => currentById.TryGetValue(operation.Id, out var current) &&
+            System.Text.Json.JsonSerializer.Serialize(current) == System.Text.Json.JsonSerializer.Serialize(operation)))
         {
             throw new TransactionValidationException("预览后草稿已变化，请重新预览。");
         }
@@ -92,18 +98,22 @@ public sealed class UnitTransactionService(UnitApplyPlanner? planner = null)
             { throw new TransactionValidationException("经验路线复核失败：" + ex.Message); }
         }
         var backupStore = new TransactionBackupStore(preview.ProjectRoot);
-        var manifest = await ExecuteAsync(
-            backupStore,
-            preview.BackupId,
-            "Apply",
-            null,
-            preview.Files,
-            preview.Operations,
-            cancellationToken);
+        TransactionManifest manifest;
+        using (await draftStore.PinRevisionAsync(revision, cancellationToken))
+        {
+            manifest = await ExecuteAsync(
+                backupStore,
+                preview.BackupId,
+                "Apply",
+                null,
+                preview.Files,
+                preview.Operations,
+                preview.TemplateDigest, cancellationToken);
+        }
         var warnings = preview.DeletionWarnings.ToList();
         try
         {
-            await draftStore.ApplyBatchAsync([], preview.Operations.Select(o => o.Id).ToArray(), CancellationToken.None);
+            await draftStore.RemoveCommittedAsync(preview.Operations.Select(o => o.Id).ToArray(), revision);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
@@ -138,6 +148,10 @@ public sealed class UnitTransactionService(UnitApplyPlanner? planner = null)
         var root = Path.GetFullPath(projectRoot);
         var backupStore = new TransactionBackupStore(root);
         var sourceManifest = backupStore.Load(sourceBackupId);
+        var digest = ModSources.Open(root, true)?.Digest;
+        if (sourceManifest.SchemaVersion >= 2 && sourceManifest.TemplateDigest != digest &&
+            sourceManifest.Files.Any(f => !f.Existed && f.Kind == nameof(FormalTextFileKind.Ndf)))
+            throw new TransactionValidationException("备份依赖的基础包已变化，无法安全撤销覆盖 / Backup template changed");
         var files = new List<PlannedFileChange>();
         foreach (var file in sourceManifest.Files.Where(item => !string.Equals(item.Kind, FormalTextFileKind.Log.ToString(), StringComparison.Ordinal)))
         {
@@ -174,7 +188,9 @@ public sealed class UnitTransactionService(UnitApplyPlanner? planner = null)
         var preparedUtc = DateTimeOffset.UtcNow;
         var validation = new[]
         {
-            $"已验证源备份 {sourceBackupId} 的原件和路径",
+            sourceManifest.SchemaVersion == 1
+                ? "旧版备份缺少内容摘要，完整性未验证 / Legacy backup integrity unverified"
+                : $"已核验源备份 {sourceBackupId} 的原件、摘要和路径",
             $"将恢复 {files.Count} 个正式文件",
             "恢复前会先备份这些文件的当前状态"
         };
@@ -187,7 +203,8 @@ public sealed class UnitTransactionService(UnitApplyPlanner? planner = null)
 
         var log = BuildRestoreLog(restoreId, sourceBackupId, preparedUtc, files, validation);
         files.Add(UnitApplyPlanner.ToWriteChange(logSnapshot, log, ["写入本次恢复记录"]));
-        return new RestorePreview(root, sourceBackupId, restoreId, preparedUtc, files, validation);
+        return new RestorePreview(root, sourceBackupId, restoreId, preparedUtc, files, validation)
+        { TemplateDigest = digest, LegacyBackup = sourceManifest.SchemaVersion == 1 };
     }
 
     public async Task<TransactionResult> CommitRestoreAsync(
@@ -199,6 +216,20 @@ public sealed class UnitTransactionService(UnitApplyPlanner? planner = null)
         using var drafts = new DraftStore(preview.ProjectRoot);
         if ((await drafts.LoadAsync(cancellationToken)).IsBlocked || drafts.Operations.Any(o => o.TargetKind == DraftTargetKind.SourceFile)) throw new InvalidOperationException("请先处理源码草稿 / Resolve source drafts before restoring");
         var backupStore = new TransactionBackupStore(preview.ProjectRoot);
+        if (preview.TemplateDigest != ModSources.Open(preview.ProjectRoot, true)?.Digest)
+            throw new TransactionValidationException("恢复预览后基础包已变化 / Template changed after restore preview");
+        var source = backupStore.Load(preview.SourceBackupId);
+        var originals = source.Files.Where(f => f.Kind != nameof(FormalTextFileKind.Log)).ToArray();
+        if (originals.Length != preview.Files.Count(f => f.Kind != FormalTextFileKind.Log) ||
+            preview.LegacyBackup != (source.SchemaVersion == 1))
+            throw new TransactionValidationException("恢复预览后备份清单已变化 / Backup manifest changed");
+        foreach (var original in originals)
+        {
+            var target = preview.Files.Single(f => f.RelativePath == original.RelativePath);
+            if (original.Existed != (target.Action == PlannedFileAction.Write) || original.Kind != target.Kind.ToString() ||
+                !backupStore.ReadOriginal(source.BackupId, original).AsSpan().SequenceEqual(target.CandidateBytes))
+                throw new TransactionValidationException("恢复预览后备份原件已变化 / Backup changed: " + original.RelativePath);
+        }
         var manifest = await ExecuteAsync(
             backupStore,
             preview.RestoreBackupId,
@@ -206,7 +237,7 @@ public sealed class UnitTransactionService(UnitApplyPlanner? planner = null)
             preview.SourceBackupId,
             preview.Files,
             [],
-            cancellationToken);
+            preview.TemplateDigest, cancellationToken);
         manifest = manifest with { State = "Completed", CompletedUtc = DateTimeOffset.UtcNow };
         var warnings = new List<string>();
         try
@@ -233,7 +264,7 @@ public sealed class UnitTransactionService(UnitApplyPlanner? planner = null)
         string? sourceBackupId,
         IReadOnlyList<PlannedFileChange> changes,
         IReadOnlyList<DraftOperation> operations,
-        CancellationToken cancellationToken)
+        string? templateDigest, CancellationToken cancellationToken)
     {
         var deletionPaths = operations.Any(Units.UnitDeletionV2.IsNew)
             ? changes.Where(f => f.Kind == FormalTextFileKind.Ndf).Select(f => f.RelativePath).ToHashSet(StringComparer.OrdinalIgnoreCase)
@@ -258,6 +289,8 @@ public sealed class UnitTransactionService(UnitApplyPlanner? planner = null)
         var committed = new List<string>();
         try
         {
+            if (manifest.TemplateDigest != templateDigest)
+                throw new TransactionValidationException("基础包已变化 / Template changed");
             VerifyCurrentFiles(changes);
             foreach (var change in changes.Where(item => item.Action == PlannedFileAction.Write))
             {
@@ -274,6 +307,10 @@ public sealed class UnitTransactionService(UnitApplyPlanner? planner = null)
                 temporaryFiles[change.RelativePath] = temporary;
             }
 
+            foreach (var file in manifest.Files.Where(f => f.Existed))
+                _ = backupStore.ReadOriginal(backupId, file);
+            if (templateDigest != ModSources.Open(backupStore.ProjectRoot, true)?.Digest)
+                throw new TransactionValidationException("基础包已变化 / Template changed");
             manifest = manifest with { State = "Committing" };
             await backupStore.SaveAsync(manifest, cancellationToken);
             foreach (var change in changes)
@@ -399,13 +436,20 @@ public sealed class UnitTransactionService(UnitApplyPlanner? planner = null)
         IReadOnlyList<string> committed)
     {
         var errors = new List<string>();
+        try
+        {
+            foreach (var file in manifest.Files.Where(f => f.Existed && committed.Contains(f.RelativePath)))
+                _ = backupStore.ReadOriginal(manifest.BackupId, file);
+        }
+        catch (Exception ex) { return [ex.Message]; }
         foreach (var relativePath in committed.Reverse())
         {
             try
             {
                 var change = changes.Single(item => string.Equals(item.RelativePath, relativePath, StringComparison.OrdinalIgnoreCase));
                 var file = manifest.Files.Single(item => string.Equals(item.RelativePath, relativePath, StringComparison.OrdinalIgnoreCase));
-                if (change.Action == PlannedFileAction.Write && (!File.Exists(change.FullPath) ||
+                if (change.Action == PlannedFileAction.Delete && File.Exists(change.FullPath) ||
+                    change.Action == PlannedFileAction.Write && (!File.Exists(change.FullPath) ||
                     !File.ReadAllBytes(change.FullPath).AsSpan().SequenceEqual(change.CandidateBytes)))
                     throw new IOException("提交后出现外部修改，保留当前文件 / External edit after commit: " + relativePath);
                 if (file.Existed)

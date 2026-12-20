@@ -34,6 +34,7 @@ public sealed class UiText : INotifyPropertyChanged
         }
     }
     public string this[string key] => T(key);
+    internal static string EnglishLabel(string key) => Current._english.GetValueOrDefault(key, key);
     public static string T(string text)
     {
         if (!Current.English) return text;

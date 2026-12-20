@@ -41,6 +41,9 @@ public static class ChangeRestore
         var targetPaths = package.Manifest.Files.Select(f => mappings.TryGetValue(f.Path, out var map) ? map.TargetPath : f.Path).ToArray();
         if (targetPaths.Distinct(StringComparer.OrdinalIgnoreCase).Count() != targetPaths.Length)
             errors.Add("多个记录文件指向同一目标文件，需合并核对 / Multiple recorded files map to one target file; combined review required");
+        var template = ModSources.Open(root, true);
+        var inherited = targetPaths.Where(path => ModSources.Inherited(ChangePaths.Resolve(root, path)))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         using var input = new ChangeCapture.Inputs(root, false);
         var deps = new Dictionary<string, ContentStamp>(StringComparer.OrdinalIgnoreCase);
         var content = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
@@ -55,8 +58,17 @@ public static class ChangeRestore
         {
             var expected = new Dictionary<string, ContentStamp>(baseline, StringComparer.OrdinalIgnoreCase);
             foreach (var journal in previous)
-            foreach (var file in journal.Files)
-                if (file.After.Presence == FilePresence.Missing) expected.Remove(file.Path); else expected[file.Path] = file.After;
+            {
+                if (journal.Version >= 5 && journal.TemplateDigest != template?.Digest)
+                    errors.Add("部分还原后基础包已变化 / Template changed after partial restore");
+                foreach (var file in journal.Files)
+                {
+                    if (journal.Version >= 5 && ContentStamp.Of(ReadCurrent(root, file.Path)) != file.After)
+                        errors.Add("已应用的覆盖文件发生变化 / Override changed: " + file.Path);
+                    var effective = file.EffectiveAfter ?? file.After;
+                    if (effective.Presence == FilePresence.Missing) expected.Remove(file.Path); else expected[file.Path] = effective;
+                }
+            }
             if (previous.Any(j => j.Version == 1))
             {
                 if (previous.SelectMany(j => j.Files).Any(f => ContentStamp.Of(ReadCurrent(root, f.Path)) != f.After))
@@ -98,6 +110,9 @@ public static class ChangeRestore
         }
         var selected = groups.Where(g => g.Selected).SelectMany(g => g.Paths).Where(p => !applied.Contains(p)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var files = all.Where(f => selected.Contains(f.RecordPath)).ToList();
+        if (template != null)
+            foreach (var f in files.Where(f => f.After == null && template.Paths.Contains(f.Path, StringComparer.OrdinalIgnoreCase)))
+                errors.Add("删除后仍会继承模板，无法移除该文件 / Cannot delete a template-backed file: " + f.Path);
         errors.AddRange(files.Where(f => f.Error is not null).Select(f => f.RecordPath + ": " + f.Error));
         if (errors.Count == 0) ValidateReferences(content, files, errors);
         if (errors.Count == 0)
@@ -106,9 +121,13 @@ public static class ChangeRestore
             catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException or IOException or ArgumentException) { errors.Add(ex.Message); }
         }
         input.Verify(cancel);
+        if (ModSources.Open(root, true)?.Digest != template?.Digest ||
+            targetPaths.Any(p => inherited.Contains(p) != ModSources.Inherited(ChangePaths.Resolve(root, p))))
+            throw new IOException("预览期间基础包或覆盖状态变化 / Template or override changed during preview");
         var allProcessed = errors.Count == 0 && package.Manifest.Files.Count > 0 && applied.Count == package.Manifest.Files.Count;
         return new(root, package.Identity, package.Manifest.NumericPolicy, files, errors, deps, allProcessed && !decisions.Any(d => d.Choice == TextConflictChoice.KeepTarget))
         {
+            TemplateDigest = template?.Digest, InheritedPaths = inherited,
             AllFiles = all, Groups = groups, SelectedPaths = selected.Order(StringComparer.OrdinalIgnoreCase).ToArray(), AppliedPaths = applied.Order(StringComparer.OrdinalIgnoreCase).ToArray(),
             DeferredPaths = package.Manifest.Files.Select(f => f.Path).Where(p => !applied.Contains(p) && !selected.Contains(p)).ToArray(),
             Mappings = mappings.Values.ToArray(), Decisions = decisions, AllProcessed = allProcessed, TargetBaseline = baseline, ReceiptState = ChangeTransactions.StateKey(journals), Impacts = Impacts(content, files, cancel)

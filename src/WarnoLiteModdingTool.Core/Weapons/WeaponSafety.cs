@@ -72,12 +72,17 @@ public static partial class WeaponSafety
     }
 
     public static Dictionary<string, byte[]> ValidateFinal(string root, IReadOnlyList<PlannedFileChange> files, ICollection<string> messages, bool generatedClones = false,
-        IReadOnlyList<UnitCreationOrigin>? creationOrigins = null)
+        IReadOnlyList<UnitCreationOrigin>? creationOrigins = null) =>
+        ValidatePrepared(root, files, messages, generatedClones, creationOrigins, null, null);
+
+    internal static Dictionary<string, byte[]> ValidatePrepared(string root, IReadOnlyList<PlannedFileChange> files,
+        ICollection<string> messages, bool generatedClones, IReadOnlyList<UnitCreationOrigin>? creationOrigins,
+        UnitProjectGraph? originalGraph, UnitProjectGraph? candidateGraph)
     {
         if (!files.Any(f => f.Kind == FormalTextFileKind.Ndf && new[] { "TAmmunitionDescriptor", "TWeaponManagerModuleDescriptor", "TEntityDescriptor", "TWeaponDeploymentModuleDescriptor", "TAirplaneMovementModuleDescriptor" }.Any(t => System.Text.Encoding.UTF8.GetString(f.CandidateBytes).Contains(t, StringComparison.Ordinal) || System.Text.Encoding.UTF8.GetString(f.OriginalBytes).Contains(t, StringComparison.Ordinal)))) return new(StringComparer.OrdinalIgnoreCase);
         using var ownedReads = Projects.ProjectReadScope.Current is null ? new Projects.ProjectReadScope().Enter() : null;
-        var before = UnitProjectGraph.Read(root, tolerateUnreadable: true);
-        var after = new UnitProjectGraph(root, files, tolerateUnreadable: true);
+        var before = originalGraph ?? UnitProjectGraph.Read(root, tolerateUnreadable: true);
+        var after = candidateGraph ?? new UnitProjectGraph(root, files, tolerateUnreadable: true);
         foreach (var path in after.UnverifiedFiles.Where(p => files.Any(f => f.RelativePath.Equals(p, StringComparison.OrdinalIgnoreCase))))
             throw new TransactionValidationException("无法检查修改文件 / Cannot validate changed file: " + path, "weapon.safety");
         foreach (var coverage in after.CoverageIssues) messages.Add("未检查 / Unverified: " + coverage);
@@ -188,13 +193,13 @@ public static partial class WeaponSafety
             var modules = new List<Node>(); var unresolved = new List<string>(); var visited = new HashSet<string>(); var moduleIndex = 0;
             void AddModule(Node origin, NdfValueSpan span)
             {
-                var raw = origin.Doc.Raw(span);
                 var type = origin.Doc.Tokens[span.StartTokenIndex].Text;
                 if (span.StartTokenIndex < span.EndTokenIndex && origin.Doc.Tokens[span.StartTokenIndex + 1].Text == "(")
                 {
                     modules.Add(new(origin.File, origin.Name, type, () => origin.Doc.Slice(origin.Doc.StartOffset(span), origin.Doc.Length(span))));
                     return;
                 }
+                var raw = origin.Doc.Raw(span);
                 var resolved = Resolve(origin, raw);
                 Record(unit, "module.ref." + moduleIndex++, "ModulesDescriptors", raw + "|" + resolved?.Type,
                     resolved is null ? "单位模块引用未解析 / Unit module reference unresolved: " + raw : null, WeaponSafetyLevel.Unverified);
@@ -204,7 +209,7 @@ public static partial class WeaponSafety
             }
             var roots = unit.Doc.FindConstructors(unit.Type); if (roots.Count == 0) continue;
             var assignments = unit.Doc.FindDirectAssignments(roots[0], "ModulesDescriptors");
-            if (assignments.Count != 1 || !unit.Doc.Raw(assignments[0]).StartsWith('['))
+            if (assignments.Count != 1 || unit.Doc.Tokens[assignments[0].StartTokenIndex].Text != "[")
             {
                 if (assignments.Count > 0) Record(unit, "module.coverage", "ModulesDescriptors", unit.Raw("ModulesDescriptors"), "单位模块列表无法验证 / Unit module list cannot be verified", WeaponSafetyLevel.Unverified);
                 continue;

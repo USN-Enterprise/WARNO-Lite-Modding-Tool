@@ -3,15 +3,15 @@ namespace WarnoLiteModdingTool.Core.Ndf;
 public sealed class NdfSyntaxDocument
 {
     private readonly string _source;
-    private readonly List<NdfToken> _tokens;
+    private readonly ArraySegment<NdfToken> _tokens;
     private readonly object _cacheGate = new();
     private readonly Dictionary<(string Type, int Start, int End), IReadOnlyList<NdfConstructorSpan>> _constructors = new();
     private readonly Dictionary<NdfConstructorSpan, IReadOnlyList<NdfAssignmentSpan>> _assignments = new();
     private readonly Dictionary<(int Index, string Open, string Close), int> _matching = new();
     private Dictionary<string, List<int>>? _constructorStarts;
-    public IReadOnlyList<NdfToken> Tokens => _tokens;
+    public IReadOnlyList<NdfToken> Tokens { get; }
 
-    private NdfSyntaxDocument(string source, List<NdfToken> tokens) { _source = source; _tokens = tokens; }
+    private NdfSyntaxDocument(string source, ArraySegment<NdfToken> tokens) { _source = source; Tokens = _tokens = tokens; }
 
     /// <summary>Object view over immutable, already tokenized source. Offsets stay file-relative.</summary>
     public NdfSyntaxDocument Slice(int startOffset, int length)
@@ -20,7 +20,7 @@ public sealed class NdfSyntaxDocument
         var first = TokenIndexAtOrAfter(startOffset);
         var last = TokenIndexAtOrAfter(startOffset + length);
         if (last > first && _tokens[last - 1].End > startOffset + length) throw new ArgumentException("Slice splits a token.");
-        return new(_source, _tokens.GetRange(first, last - first));
+        return new(_source, _tokens.Slice(first, last - first));
     }
 
     public int TokenIndexAtOrAfter(int offset)
@@ -46,7 +46,7 @@ public sealed class NdfSyntaxDocument
 
         _source = source;
         Projects.AnalysisMetrics.Current?.Syntax(actualLength);
-        _tokens = Tokenize(source, startOffset, actualLength, cancellationToken);
+        Tokens = _tokens = new ArraySegment<NdfToken>(Tokenize(source, startOffset, actualLength, cancellationToken).ToArray());
     }
 
     public IReadOnlyList<NdfConstructorSpan> FindConstructors(string typeName) =>
@@ -517,7 +517,17 @@ public sealed class NdfSyntaxDocument
 
     private static List<NdfToken> Tokenize(string source, int startOffset, int length, CancellationToken cancellationToken)
     {
-        var tokens = new List<NdfToken>();
+        var tokens = new List<NdfToken>(Math.Min(length / 8, 4_000_000));
+        // Reuse repeated atoms within a large file only. Never intern user data globally.
+        var atoms = length >= 65536 ? new string?[4096] : null;
+        string Atom(int start, int end)
+        {
+            if (atoms == null || end - start > 128) return source[start..end];
+            var span = source.AsSpan(start, end - start);
+            int slot = string.GetHashCode(span, StringComparison.Ordinal) & (atoms.Length - 1);
+            var prior = atoms[slot];
+            return prior != null && span.SequenceEqual(prior) ? prior : atoms[slot] = span.ToString();
+        }
         var end = startOffset + length;
         var index = startOffset;
         while (index < end)
@@ -579,7 +589,8 @@ public sealed class NdfSyntaxDocument
 
             if (character is '(' or ')' or '[' or ']' or ',' or '=')
             {
-                tokens.Add(new NdfToken(character.ToString(), index, 1));
+                var punctuation = character switch { '(' => "(", ')' => ")", '[' => "[", ']' => "]", ',' => ",", _ => "=" };
+                tokens.Add(new NdfToken(punctuation, index, 1));
                 index++;
                 continue;
             }
@@ -605,13 +616,13 @@ public sealed class NdfSyntaxDocument
                 continue;
             }
 
-            tokens.Add(new NdfToken(source[atomStart..index], atomStart, index - atomStart));
+            tokens.Add(new NdfToken(Atom(atomStart, index), atomStart, index - atomStart));
         }
 
         return tokens;
     }
 
-    public sealed record NdfToken(string Text, int Start, int Length)
+    public readonly record struct NdfToken(string Text, int Start, int Length)
     {
         public int End => Start + Length;
     }

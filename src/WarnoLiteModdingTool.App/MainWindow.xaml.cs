@@ -694,7 +694,7 @@ public partial class MainWindow : Window
         {
             preview = workspace.PrepareRestore(item);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException or System.Text.Json.JsonException)
         {
             _viewModel.RecordModProblem("无法准备恢复", exception.Message, exception, _viewModel.ProjectPath);
             MessageBox.Show(this, exception.Message, "无法恢复", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -702,7 +702,7 @@ public partial class MainWindow : Window
         }
 
         var files = string.Join("\n", preview.Files.Where(file => file.Kind != FormalTextFileKind.Log).Select(file => $"• {file.RelativePath}"));
-        var message =
+        var message = (preview.LegacyBackup ? preview.ValidationMessages[0] + "\n" : "") +
             $"将恢复备份 {preview.SourceBackupId} 的应用前文件：\n{files}\n\n" +
             $"恢复前会先创建新备份 {preview.RestoreBackupId}。是否继续？";
         if (MessageBox.Show(this, message, "确认恢复", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
@@ -716,7 +716,7 @@ public partial class MainWindow : Window
             var result = await workspace.CommitRestoreAsync(preview);
             MessageBox.Show(this, $"恢复完成。\n恢复前备份：{result.BackupId}\n日志：{result.LogRelativePath}", "恢复完成", MessageBoxButton.OK, MessageBoxImage.Information);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException or System.Text.Json.JsonException)
         {
             workspace.CancelPreparedTransaction();
             _viewModel.RecordModProblem("恢复备份失败", exception.Message, exception, _viewModel.ProjectPath);

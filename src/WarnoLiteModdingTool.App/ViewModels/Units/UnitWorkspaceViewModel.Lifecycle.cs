@@ -22,34 +22,67 @@ public sealed partial class UnitWorkspaceViewModel
         OnPropertyChanged(nameof(SelectedPendingDelete)); OnPropertyChanged(nameof(SelectedIdentityText)); OnPropertyChanged(nameof(LifecycleState)); OnPropertyChanged(nameof(CanEditSelectedLifecycle));
         foreach (var field in Fields) field.SetTransactionLocked(IsTransactionBusy || SelectedPendingDelete);
     }
-    public async Task EditCapabilitiesAsync(Window owner)
+    private readonly UnitEditorGraphCache _editorGraphs = new();
+    internal void ReleaseEditorGraph() => _editorGraphs.Clear();
+    internal Task<UnitProjectGraph> EditorGraphAsync(CancellationToken token) => Task.Run(() =>
+    {
+        var graph = _editorGraphs.Get(_draftStore.ProjectRoot, token);
+        _ = CapabilityCatalog.For(graph).Systems;
+        token.ThrowIfCancellationRequested();
+        return graph;
+    }, token);
+
+    public async Task<string?> EditCapabilitiesAsync(Window owner)
     {
         await FlushAsync();
         if (!CanEditSelectedLifecycle || SelectedUnit is null) throw new InvalidOperationException(UiText.T("请先选择可编辑单位"));
         var unit = SelectedUnit.Unit;
         var token = _lifetime.Token;
-        var graph = await Task.Run(() => new UnitProjectGraph(_draftStore.ProjectRoot, cancellationToken: token), token);
+        var graph = await EditorGraphAsync(token);
         token.ThrowIfCancellationRequested();
         var creation = _draftStore.Operations.FirstOrDefault(o => o.TargetKind == DraftTargetKind.UnitCreate && o.ObjectName == unit.Name);
         var old = _draftStore.Operations.FirstOrDefault(o => o.TargetKind == DraftTargetKind.UnitCapabilities && o.ObjectName == unit.Name);
-        var state = old is not null ? UnitCapabilities.Read(old) : UnitCapabilities.FromBody(UnitCreation.Source(unit));
+        var creating = creation == null ? null : UnitCreation.Read(creation);
+        var source = creating == null ? unit : _data.Units.Single(u => u.Name == creating.Mother);
+        var baseline = UnitCapabilities.Inspect(UnitCreation.Source(source), out _);
+        var state = old is not null ? UnitCapabilities.Read(old) : creating?.Capabilities ?? baseline;
         var rawLabels = _draftStore.Operations.Where(o=>o.ObjectName==unit.Name && o.TargetKind is DraftTargetKind.NdfField or DraftTargetKind.OptionalUnitModule && o.FieldKey is "structure.specialties" or "structure.tags").ToArray();
         foreach(var raw in rawLabels)
         {
             var document=new WarnoLiteModdingTool.Core.Ndf.NdfSyntaxDocument("X is TObject(Value = "+raw.TargetRaw+")");
             var values=document.ReadArrayElements(document.FindDirectAssignments(document.FindConstructors("TObject").Single(),"Value").Single()).Select(e=>WarnoLiteModdingTool.Core.Ndf.NdfSyntaxDocument.Unquote(document.Raw(e))).ToArray();
-            state=raw.FieldKey=="structure.tags" ? state with {Tags=values} : state with {Specialties=values};
+            var tags = raw.FieldKey == "structure.tags";
+            var previous = tags ? state.Tags : state.Specialties;
+            var initial = tags ? baseline.Tags : baseline.Specialties;
+            var merged = values.Where(v => !initial.Contains(v) || previous.Contains(v)).Concat(previous.Except(initial).Except(values)).ToArray();
+            state = tags ? state with { Tags = merged } : state with { Specialties = merged };
         }
-        var window = new UnitCapabilitiesWindow(unit, graph, state) { Owner = owner };
-        if (window.ShowDialog() != true) return;
+        var pending = creating?.Fields ?? _draftStore.Operations.Where(o => o.ObjectName == unit.Name &&
+            (o.FieldKey is "deployment.shift" or "experience.type" or "structure.role" or "structure.factory" ||
+             o.FieldKey.StartsWith("recon.", StringComparison.Ordinal))).ToDictionary(o => o.FieldKey, o => o.TargetRaw);
+        var window = new UnitCapabilitiesWindow(source, graph, state, unit.DisplayName, pending, _weaponData,
+            _weaponData == null ? null : host =>
+            {
+                var slots = new WeaponStructureWindow(_weaponData, graph, _draftStore.Operations, unit.Name, _draftStore, RefreshExternalDraftState)
+                { Owner = host };
+                slots.ShowDialog();
+            }, showFieldLinks:true) { Owner = owner };
+        if (window.ShowDialog() != true) return null;
         if (creation is not null)
         {
-            var current = UnitCreation.Read(creation) with { Capabilities = window.State };
+            var current = UnitCreation.Read(creation) with { Capabilities = window.HasChanges ? window.State : null };
             var mother = _data.Units.Single(u => u.Name == current.Mother);
             await _draftStore.UpsertAsync(UnitCreation.Operation(mother, current, creation.BaselineRaw));
         }
-        else await _draftStore.ApplyBatchAsync([UnitCapabilities.Operation(unit, window.State, old?.BaselineRaw)],rawLabels.Select(o=>o.Id).ToArray());
+        else
+        {
+            var remove = rawLabels.Select(o => o.Id).ToList();
+            if (old != null) remove.Add(old.Id);
+            if (!window.HasChanges && remove.Count == 0) return window.TargetField;
+            await _draftStore.ApplyBatchAsync(window.HasChanges ? [UnitCapabilities.Operation(unit, window.State, old?.BaselineRaw)] : [], remove);
+        }
         RefreshExternalDraftState(); _setStatus("特性与实际能力已保存草稿");
+        return window.TargetField;
     }
     public async Task EditIdentityAsync(Window owner, bool registration)
     {
@@ -108,6 +141,7 @@ public sealed partial class UnitWorkspaceViewModel
         if (creation is null)
         {
             var token = _lifetime.Token;
+            ReleaseEditorGraph();
             var deletionGraph = await Task.Run(() => new UnitProjectGraph(_draftStore.ProjectRoot, deletionScope: true, cancellationToken: token), token);
             token.ThrowIfCancellationRequested();
             var dialog = new UnitDeletionWindow(unit, _data, deletionGraph, async operation =>

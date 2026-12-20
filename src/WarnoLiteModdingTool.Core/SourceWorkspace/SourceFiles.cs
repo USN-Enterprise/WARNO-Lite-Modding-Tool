@@ -12,9 +12,13 @@ public static class SourceFiles
     static SourceFiles() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
     public static bool IsText(string path) => Path.GetExtension(path).Equals(".ndf", StringComparison.OrdinalIgnoreCase) || Path.GetExtension(path).Equals(".csv", StringComparison.OrdinalIgnoreCase);
     public static bool IsNdf(string path) => Path.GetExtension(path).Equals(".ndf", StringComparison.OrdinalIgnoreCase);
+    private static bool Internal(string path) =>
+        path.Split('/', '\\')[0].Equals(".warno-editor", StringComparison.OrdinalIgnoreCase);
+
     public static string Resolve(string root, string relative)
     {
         relative = ChangePaths.Normalize(relative);
+        if (Internal(relative)) throw new IOException("编辑器内部文件不可作为源码 / Editor files are protected");
         if (!IsText(relative)) throw new InvalidDataException("仅编辑 NDF/CSV / Only NDF and CSV can be edited");
         root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
         if (relative.StartsWith("base/", StringComparison.OrdinalIgnoreCase) && ModSources.Open(root) is not null)
@@ -30,6 +34,9 @@ public static class SourceFiles
                 if (!current.StartsWith(Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) throw new IOException("链接越出项目 / Link outside project: " + relative);
             }
         }
+        var resolved = Path.GetRelativePath(root, current).Replace('\\', '/');
+        if (Internal(resolved) || resolved.StartsWith("base/", StringComparison.OrdinalIgnoreCase) && ModSources.Open(root) != null)
+            throw new IOException("不能通过链接访问受保护的文件 / Protected link target");
         return current;
     }
     public static SourceCatalog Discover(string root, CancellationToken token = default)
@@ -46,12 +53,13 @@ public static class SourceFiles
                 var info = new DirectoryInfo(directory);
                 var actual = info.Attributes.HasFlag(FileAttributes.ReparsePoint) ? info.ResolveLinkTarget(true)?.FullName : info.FullName;
                 if (actual is null || !(actual.Equals(root, StringComparison.OrdinalIgnoreCase) || actual.StartsWith(root.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))) { errors.Add("项目外链接 / External link: " + directory); continue; }
-                if (!seen.Add(actual)) continue;
+                if (Internal(Path.GetRelativePath(root, actual)) || !seen.Add(actual)) continue;
                 foreach (var entry in Directory.EnumerateFileSystemEntries(directory))
                 {
                     token.ThrowIfCancellationRequested();
                     try
                     {
+                        if (entry.Equals(Path.Combine(root, ".warno-editor"), StringComparison.OrdinalIgnoreCase)) continue;
                         if (template is not null && entry.Equals(Path.Combine(root, "base"), StringComparison.OrdinalIgnoreCase)) continue;
                         if (Directory.Exists(entry)) { stack.Push(entry); continue; }
                         if (!IsText(entry)) continue;

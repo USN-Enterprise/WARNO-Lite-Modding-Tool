@@ -9,7 +9,13 @@ public sealed class UnitCatalogBuilder(NdfFieldLocator? locator = null)
     public IReadOnlyList<UnitRecord> Build(
         IReadOnlyList<NdfObjectInfo> unitObjects,
         IReadOnlyDictionary<string, string> sources,
-        CancellationToken cancellationToken = default, bool applyChoices = true, bool referencesOnly = false)
+        CancellationToken cancellationToken = default, bool applyChoices = true, bool referencesOnly = false) =>
+        BuildCore(unitObjects, sources, cancellationToken, applyChoices, referencesOnly, null);
+
+    internal IReadOnlyList<UnitRecord> BuildCore(
+        IReadOnlyList<NdfObjectInfo> unitObjects, IReadOnlyDictionary<string, string> sources,
+        CancellationToken cancellationToken, bool applyChoices, bool referencesOnly,
+        Action<NdfObjectInfo, NdfSyntaxDocument>? readLinks)
     {
         var units = new List<UnitRecord>(unitObjects.Count);
         foreach (var objectInfo in unitObjects)
@@ -24,6 +30,7 @@ public sealed class UnitCatalogBuilder(NdfFieldLocator? locator = null)
                 objectInfo.CharacterOffset, objectInfo.CharacterLength, () =>
                 {
                     var document = new NdfSyntaxDocument(source, objectInfo.CharacterOffset, objectInfo.CharacterLength);
+                    readLinks?.Invoke(objectInfo, document);
                     var fields = referencesOnly ? [] : UnitFieldDefinitions.All.Select(definition => ReadField(definition, document, objectInfo, source)).ToArray();
                     var name = _locator.Locate(document, new NdfFieldSelector("TUnitUIModuleDescriptor", "NameToken"));
                     return new ParsedUnit(objectInfo.CharacterOffset, objectInfo.LineNumber, fields,
@@ -56,6 +63,12 @@ public sealed class UnitCatalogBuilder(NdfFieldLocator? locator = null)
         NdfObjectInfo objectInfo,
         string source)
     {
+        if (definition.Key is "structure.specialties" or "structure.tags")
+        {
+            var modules = document.FindConstructors(definition.Selector.ModuleType);
+            if (modules.Count > 1 || modules.Count == 1 && !UnitCapabilities.DirectModule(document, modules[0]))
+                return new(definition, UnitFieldAvailability.Ambiguous, "", "", "嵌套或多义模块只读 / Nested or ambiguous module is read-only", null, []);
+        }
         var match = _locator.Locate(document, definition.Selector);
         if (match.Values.Count == 0)
         {

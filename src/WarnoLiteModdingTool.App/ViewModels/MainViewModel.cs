@@ -126,12 +126,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var creationUnits = _creationUnits; var creationWeapons = _creationWeapons; var creationDivisions = _creationDivisions;
         var cancellation = UnitWorkspace?.LifetimeToken ?? default;
         StatusText = "正在准备新单位…";
-        var graph = await Task.Run(() => new Core.Units.UnitProjectGraph(creationUnits.Localisation.ProjectRoot, cancellationToken: cancellation), cancellation);
+        var graph = UnitWorkspace is { } units
+            ? await units.EditorGraphAsync(cancellation)
+            : await Task.Run(() =>
+            {
+                var snapshot = new Core.Units.UnitProjectGraph(creationUnits.Localisation.ProjectRoot, cancellationToken: cancellation);
+                _ = Core.Units.CapabilityCatalog.For(snapshot).Systems;
+                return snapshot;
+            }, cancellation);
         cancellation.ThrowIfCancellationRequested();
         if (!ReferenceEquals(creationUnits, _creationUnits)) return;
         var window=new Controls.UnitCreationWindow(creationUnits,creationWeapons,creationDivisions,_draftStore.Operations,graph,existing){Owner=owner};
         if(window.ShowDialog()!=true||window.Result is not {} operation)return;
         StatusText="正在校验新单位…";
+        UnitWorkspace?.ReleaseEditorGraph();
         var root=_creationUnits.Localisation.ProjectRoot;
         await Task.Run(()=>new WarnoLiteModdingTool.Core.Transactions.UnitTransactionService().PrepareApplyAsync(root,[operation]));
         if(existing is not null) await WarnoLiteModdingTool.Core.Units.UnitDraftLinks.ReplaceCreationAsync(_draftStore,existing,operation);

@@ -64,6 +64,9 @@ public static class WeaponStructurePresentation
             var target = graph.Resolve(from, token.Text);
             if (target is null)
             {
+                if (token.Text == "$/GFX/Weapon/" + UnitSystems.SmokeAmmo &&
+                    UnitSystems.Ammunition(graph,from,token.Text) is {} ammo && UnitProjectGraph.Same(UnitSystems.Ammunition(graph,to,token.Text),ammo))
+                    continue;
                 if (token.Text.StartsWith("$/", StringComparison.Ordinal) || token.Text.StartsWith("~/", StringComparison.Ordinal))
                     throw WeaponStructureSyntax.Error("移植引用无法解析：" + token.Text);
                 continue;

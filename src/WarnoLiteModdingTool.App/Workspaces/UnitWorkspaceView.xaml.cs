@@ -20,11 +20,32 @@ public partial class UnitWorkspaceView : UserControl
         {
             var action=(sender as FrameworkElement)?.Tag?.ToString();
             if(action=="picture") await workspace.EditPictureAsync(Host);
-            else if(action=="abilities") await workspace.EditCapabilitiesAsync(Host);
+            else if(action=="abilities")
+            {
+                if (await workspace.EditCapabilitiesAsync(Host) is {} key &&
+                    workspace.Fields.FirstOrDefault(f=>f.Key==key && f.IsVisible) is {} field &&
+                    workspace.FieldSections.FirstOrDefault(s=>s.Title==field.Section) is {} section)
+                {
+                    section.IsExpanded = true;
+                    // Groups are published incrementally at Background priority.
+                    await Dispatcher.InvokeAsync(() => RevealField(this,field), System.Windows.Threading.DispatcherPriority.ContextIdle);
+                }
+            }
             else if(action=="delete") await workspace.DeleteNewUnitAsync(Host);
             else await workspace.EditIdentityAsync(Host,action=="registration");
         }
         catch(Exception ex) { WarnoLiteModdingTool.App.Localisation.LocalizedMessageBox.Show(Host,ex.Message,"单位操作未完成"); }
+    }
+    private static bool RevealField(DependencyObject node, ViewModels.Units.UnitFieldViewModel field)
+    {
+        if (node is Controls.FieldRow row && ReferenceEquals(row.DataContext,field))
+        {
+            row.BringIntoView();
+            return true;
+        }
+        for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(node); i++)
+            if (RevealField(System.Windows.Media.VisualTreeHelper.GetChild(node,i),field)) return true;
+        return false;
     }
     private void CreateUnit_Click(object sender,RoutedEventArgs e) => Host.CreateUnit_Click(sender, e);
     private void DeploymentPreset_SelectionChanged(object sender, SelectionChangedEventArgs e) => Host.DeploymentPreset_SelectionChanged(sender, e);

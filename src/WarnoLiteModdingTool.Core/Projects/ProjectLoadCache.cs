@@ -10,7 +10,7 @@ namespace WarnoLiteModdingTool.Core.Projects;
 // Explicitly supplied for UI reads only. Formal transaction planners never receive this cache.
 public sealed class ProjectLoadCache
 {
-    private const int Format = 8;
+    private const int Format = 9;
     private static readonly object PublishGate = new();
     private static long _version;
     private static readonly Dictionary<string, long> Publications = new(StringComparer.OrdinalIgnoreCase);

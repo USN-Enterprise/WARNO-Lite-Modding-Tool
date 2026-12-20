@@ -107,8 +107,25 @@ public sealed class UnitCreationWindow:Window
         _basics.Children.Add(new TextBlock{Text=UiText.T("单位变量名"),Margin=new Thickness(0,12,0,4)});_basics.Children.Add(_variableName);
         if(_identityError is not null)_basics.Children.Add(new TextBlock{Text=UiText.T(_identityError),TextWrapping=TextWrapping.Wrap});
         if(Advanced.EditorMode.IsAdvanced){var suggest=new Button{Content=UiText.T("重新生成建议名"),HorizontalAlignment=HorizontalAlignment.Left};suggest.Click+=(_,_)=>{_variableName.Text=UnitIdentityEditing.Suggest(_suggestedState?.NamingRoot??_mother.Name,_graph,_drafts.Where(o=>o.Id!=_existing?.Id));_suggestedName=_variableName.Text;};_basics.Children.Add(suggest);}
+        Dictionary<string,string> PendingFields()
+        {
+            var pending = new Dictionary<string,string>(_state?.Fields ?? []);
+            foreach (var key in new[] { "structure.role", "structure.factory" })
+            {
+                if (!_fields.TryGetValue(key, out var control) || _mother.Field(key) is not {} field) continue;
+                var value = control is ComboBox combo ? combo.SelectedValue?.ToString() : ((TextBox)control).Text;
+                if (value == field.DisplayValue) pending.Remove(key);
+                else if (value != null && UnitValueConverter.TryFormatTarget(field, value, out _, out var raw, out _))
+                    pending[key] = raw;
+            }
+            return pending;
+        }
         var abilities=new Button{Content=UiText.T("特性与实际能力"),HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,8,0,8)};
-        abilities.Click+=(_,_)=>{try{var dialog=new UnitCapabilitiesWindow(_mother,_graph,_capabilities??UnitCapabilities.FromBody(UnitCreation.Source(_mother))){Owner=this};if(dialog.ShowDialog()==true)_capabilities=dialog.State;}catch(Exception ex){MessageBox.Show(this,ex.Message,"单位操作未完成");}};_basics.Children.Add(abilities);
+        abilities.Click+=(_,_)=>{try{var dialog=new UnitCapabilitiesWindow(_mother,_graph,_capabilities??UnitCapabilities.Inspect(UnitCreation.Source(_mother),out _), pending:PendingFields(), weapons:_weapons, openSlots:host =>
+            {
+                var slots = new WeaponStructureWindow(_weapons, _graph, _drafts, _mother.Name, template:_mother, initial:_weaponStructures) { Owner = host };
+                if (slots.ShowDialog() == true) _weaponStructures = slots.Plans;
+            }){Owner=this};if(dialog.ShowDialog()==true)_capabilities=dialog.HasChanges?dialog.State:null;}catch(Exception ex){MessageBox.Show(this,ex.Message,"单位操作未完成");}};_basics.Children.Add(abilities);
 
         foreach(var key in new[]{"structure.coalition","structure.country","structure.factory","structure.role","economy.commandPoints","survival.health"})
         {var field=_mother.Field(key);if(field?.CanEdit!=true)continue;_basics.Children.Add(new TextBlock{Text=UiText.T(field.Definition.Label),Margin=new Thickness(0,10,0,4)});_basics.Children.Add(new ParameterNote {Text=ParameterNote.ForUnit(field.Definition)});var value=_state?.Fields.GetValueOrDefault(key)??field.DisplayValue;Control input;if(field.Choices.Count>0){input=new ComboBox{ItemsSource=field.Choices.Select(c=>new Choice(c.Display,GameText.Display(key,c.Display))).ToArray(),DisplayMemberPath="Label",SelectedValuePath="Value",SelectedValue=value};}else input=new TextBox{Text=value};_fields[key]=input;_basics.Children.Add(input);}

@@ -73,6 +73,8 @@ public sealed record ChangePreview(string Root, string PackageIdentity, NumericP
     public bool AllProcessed { get; init; }
     public int RetainedChanges => Decisions.Count(d => d.Choice == TextConflictChoice.KeepTarget && AppliedPaths.Contains(d.Conflict.Path, StringComparer.OrdinalIgnoreCase));
     public IReadOnlyDictionary<string, ContentStamp> TargetBaseline { get; init; } = Dependencies;
+    internal string? TemplateDigest { get; init; }
+    internal IReadOnlySet<string> InheritedPaths { get; init; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     public string ReceiptState { get; init; } = "";
     public bool CanApply => !AlreadyApplied && Errors.Count == 0 && (SelectedPaths.Count > 0 || Files.Any(f => !ChangePaths.Equal(f.Before, f.After)));
 }

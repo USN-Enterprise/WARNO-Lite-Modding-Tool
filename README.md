@@ -6,9 +6,11 @@
 
 面向新手和 Mod 作者的 **Windows WARNO 图形化编辑器**。通过界面调整单位、武器、弹药、战术师、将军模式和游戏规则，无需手写代码；支持单位卡片图片和师徽编辑。
 
-当前版本：**2.12.0** · Windows x64 · 便携运行
+当前版本：**2.13.0** · Windows x64 · 便携运行
 
-2.12.0 支持 WARNO 217301 的单位、规则、武器挂载和导弹实体。打开 Mod 根目录即可读取本项目 `base.zip` 中继承的 NDF，应用时按文件写入作者目录。保留旧工程和备份。新版覆盖、挂载及实体运动草稿使用 schema 11，请用 2.12.0 处理。旧 Mod 自动迁移暂缓。
+2.13.0 扩展了单位特性、运输、指挥、假旗与侦察编辑，优化了能力预览和重复开窗，增加了备份完整性检查。继续支持 WARNO 217301 的 `base.zip` 继承结构。旧工程不会自动迁移。
+
+**升级前请备份完整项目，保留 `.warno-editor`。** 新能力草稿可升级至版本 16，新备份及修改记录回执可能无法由旧版读取。详见[升级说明](RELEASE_NOTES.md#chinese)。
 
 **[下载发布包](https://github.com/USN-Enterprise/WARNO-Lite-Modding-Tool/releases/latest)** · **[中文使用教程](使用教程.md)** · [版本更新](RELEASE_NOTES.md#chinese)
 
@@ -42,7 +44,7 @@
 - 原版名称、图片与师简介从本机 WARNO 提取，不随工具分发；找不到游戏时可在设置中指定目录。
 - **武器页**可限定当前或所选单位；**弹药页**修改共享本体，会影响全部使用者。
 - **保存草稿、应用文件和生成 Mod 是三个步骤**。应用时创建备份，游戏内效果仍需生成后检查。
-- 单位与战术师支持模板创建；单位删除仅支持来源可核对的本工具创建单位。武器槽支持受控增删、兼容移植和批量，仍处于预览阶段，实际视觉验收及游戏生成/实机效果待验。不提供模型/动画制作或战役地图/剧情编辑。详见[当前边界](使用教程.md#limits)。
+- 单位与战术师支持模板创建。删除单位前请核对引用，专业模式下强行删除可能留下失效引用。武器槽支持受控增删、兼容移植和批量，仍处于预览阶段，实际视觉验收及游戏生成/实机效果待验。不提供模型/动画制作或战役地图/剧情编辑。详见[当前边界](使用教程.md#limits)。
 
 ## 文档与交流
 
@@ -52,7 +54,9 @@
 
 ## 许可证
 
-项目原创代码与文档采用 [MIT 许可证](LICENSE)。游戏资料不属于本项目授权范围。图片解码使用 [ZstdSharp.Port（MIT）](licenses/ZstdSharp-MIT.txt)，源码编辑使用 [AvalonEdit（MIT）](licenses/AvalonEdit-MIT.txt)。
+自 v2.13.0 起，项目原创代码与文档采用 [MIT + NO CLAUDE（MITNC-1.0）](LICENSE)，标识为 `LicenseRef-MITNC-1.0`。该许可排除 Anthropic 及条款定义的相关方。其他获许可者可以商用，分发和衍生作品须遵守原文的保留及排除条款。v2.12.0 及此前以 MIT 发布的副本仍适用原许可。
+
+游戏资料不属于本项目授权范围。图片解码使用 [ZstdSharp.Port（MIT）](licenses/ZstdSharp-MIT.txt)，源码编辑使用 [AvalonEdit（MIT）](licenses/AvalonEdit-MIT.txt)。
 
 ---
 
@@ -60,9 +64,11 @@
 
 **A Windows graphical editor for WARNO Mods**, for beginners and Mod authors. Edit units, weapons, ammunition, divisions, Army General and game rules without writing code. Unit portraits and division emblems can also be edited.
 
-Current version: **2.12.0** · Windows x64 · Portable
+Current version: **2.13.0** · Windows x64 · Portable
 
-Version 2.12.0 supports WARNO 217301 units, rules, weapon mounts and missile entities. Open the Mod root to read inherited NDFs from its own `base.zip`. Applying edits writes full files to the author tree. Keep old projects and backups. Use 2.12.0 for schema 11 drafts with template, mount or entity-only changes. Automatic migration is deferred.
+Version 2.13.0 expands unit traits, transport, command, false flag and recon editing. It reduces repeated processing during previews and window opens, checks backup integrity and continues to support inherited files in WARNO 217301 projects. Older projects keep their existing structure.
+
+**Back up the entire project including `.warno-editor` before upgrading.** Ability drafts can reach schema 16. Older versions may be unable to read new backups and receipts. See the [upgrade notes](RELEASE_NOTES.md#english).
 
 **[Download a release](https://github.com/USN-Enterprise/WARNO-Lite-Modding-Tool/releases/latest)** · **[English user guide](USER_GUIDE.md)** · [Release notes](RELEASE_NOTES.md#english)
 
@@ -96,7 +102,7 @@ Start with the [first-edit walkthrough](USER_GUIDE.md#first-edit). Module instru
 - Original names, images and division text are extracted from your local WARNO installation and are not bundled. Set the game folder in Settings if discovery fails.
 - **Weapons** can limit changes to the current or selected units. **Ammunition** edits shared objects and affects every user.
 - **Saving drafts, applying files and generating the Mod are separate steps.** Applying creates backups; game effects still need checking after generation.
-- Units and divisions support template creation. Unit deletion is limited to verifiable units created by this tool. Controlled weapon slot changes, compatible transfers and batches remain in preview; actual visual inspection and generation/in-game checks are incomplete. Model/animation authoring and campaign map/story editing are not provided. See [current limits](USER_GUIDE.md#limits).
+- Units and divisions support template creation. Check references before deleting units. Force deletion in advanced mode can leave unresolved references. Controlled weapon slot changes, compatible transfers and batches remain in preview; actual visual inspection and generation/in-game checks are incomplete. Model/animation authoring and campaign map/story editing are not provided. See [current limits](USER_GUIDE.md#limits).
 
 ## Documentation and community
 
@@ -106,4 +112,6 @@ Start with the [first-edit walkthrough](USER_GUIDE.md#first-edit). Module instru
 
 ## License
 
-Original project code and documentation use the [MIT license](LICENSE). Game content is outside this license. Image decoding uses [ZstdSharp.Port (MIT)](licenses/ZstdSharp-MIT.txt), and source editing uses [AvalonEdit (MIT)](licenses/AvalonEdit-MIT.txt).
+Starting with v2.13.0, original project code and documentation use [MIT + NO CLAUDE (MITNC-1.0)](LICENSE), identified by `LicenseRef-MITNC-1.0`. The license excludes Anthropic and related parties as defined in its terms. Commercial use remains permitted for eligible licensees. Redistribution and derivative works must preserve the required notices and exclusions. Copies released under MIT through v2.12.0 retain their original terms.
+
+Game content is outside this license. Image decoding uses [ZstdSharp.Port (MIT)](licenses/ZstdSharp-MIT.txt), and source editing uses [AvalonEdit (MIT)](licenses/AvalonEdit-MIT.txt).

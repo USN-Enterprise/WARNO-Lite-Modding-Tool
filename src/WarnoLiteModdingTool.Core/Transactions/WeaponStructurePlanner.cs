@@ -12,9 +12,29 @@ public static class WeaponStructurePlanner
         .Concat(operations.Where(o => o.TargetKind == DraftTargetKind.UnitCreate).SelectMany(o => UnitCreation.Read(o).WeaponStructures
             .Select(s => s with { Unit = o.ObjectName, CreationId = o.ObjectName }))).ToArray();
 
+    public static SmokeChange? Smoke(DraftOperation op) => op.TargetKind switch
+    {
+        DraftTargetKind.UnitCapabilities => UnitCapabilities.Read(op).Smoke,
+        DraftTargetKind.UnitCreate => UnitCreation.Read(op).Capabilities?.Smoke,
+        _ => null
+    };
+
+    // The slot change and its label are one draft. Do not expose a second editable
+    // copy of this embedded plan in the standalone weapon slot editor.
+    public static IReadOnlyList<WeaponStructureState> Combined(IEnumerable<DraftOperation> operations) =>
+        States(operations).Concat(operations.Where(o => Smoke(o) != null).Select(o => Smoke(o)!.Plan with
+        {
+            Unit = o.ObjectName, CreationId = o.TargetKind == DraftTargetKind.UnitCreate ? o.ObjectName : null
+        })).ToArray();
+
     public static void ValidateCombination(UnitWorkspaceData units, WeaponWorkspaceData data, IReadOnlyList<DraftOperation> operations)
     {
-        var states = States(operations);
+        var states = Combined(operations);
+        foreach (var op in operations)
+            if (Smoke(op) is {} smoke)
+            {
+                if (smoke.Plan.UnitBaseline != op.BaselineRaw) throw UnitSystems.Invalid("Smoke baseline");
+            }
         foreach (var state in states)
         {
             if (operations.Any(o => o.TargetKind == DraftTargetKind.UnitDelete && o.ObjectName == state.Unit)) throw new TransactionValidationException("待删除单位存在武器槽草稿：" + state.Unit);
@@ -44,9 +64,11 @@ public static class WeaponStructurePlanner
 
     public static IReadOnlyList<string> Plan(string root, UnitWorkspaceData units, WeaponWorkspaceData weapons, IReadOnlyList<DraftOperation> operations, List<PlannedFileChange> files)
     {
-        var states = States(operations); if (states.Count == 0) return [];
+        var states = Combined(operations); if (states.Count == 0) return [];
         ValidateCombination(units, weapons, operations);
         var originalGraph = UnitProjectGraph.Read(root); var messages = new List<string>();
+        foreach (var op in operations)
+            if (Smoke(op) is {} smoke) UnitSystems.ValidateSmoke(originalGraph,op.RelativeSourceFile,smoke);
         foreach (var state in states)
         {
             WeaponStructurePresentation.ValidateBaselines(originalGraph, state);

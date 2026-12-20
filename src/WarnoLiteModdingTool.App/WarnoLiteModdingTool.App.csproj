@@ -6,9 +6,9 @@
     <RootNamespace>WarnoLiteModdingTool.App</RootNamespace>
     <AssemblyName>WarnoLiteModdingTool</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>2.12.0</Version>
-    <FileVersion>2.12.0.0</FileVersion>
-    <InformationalVersion>2.12.0</InformationalVersion>
+    <Version>2.13.0</Version>
+    <FileVersion>2.13.0.0</FileVersion>
+    <InformationalVersion>2.13.0</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ApplicationIcon>Assets/App.ico</ApplicationIcon>
     <AssemblyTitle>WARNO Lite Modding Tool</AssemblyTitle>

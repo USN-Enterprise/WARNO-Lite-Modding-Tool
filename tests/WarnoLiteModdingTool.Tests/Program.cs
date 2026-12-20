@@ -31,6 +31,10 @@ internal static partial class Program
     private static async Task<int> Main(string[] args)
     {
         VanillaNames.Replace(SyntheticNames());
+        if (args is ["--capability-d-ui"]) { await CapabilityWindowTest(fourth:true); return 0; }
+        if (args is ["--capability-c-ui"]) { await CapabilityWindowTest(third:true); return 0; }
+        if (args is ["--capability-b-ui"]) { await CapabilityWindowTest(true); return 0; }
+        if (args is ["--capability-ui"]) { await CapabilityWindowTest(); return 0; }
         if (args is ["--modern-ui"]) { await MissileMotionUi(true); return 0; }
         if (args is ["--creation-safety-ui"]) { await UnitCreationSafetyUi(); return 0; }
         if (args is ["--overall-performance-core"]) { await OverallPerformanceCore(); Console.WriteLine("PASS overall performance core"); return 0; }
@@ -232,6 +236,13 @@ internal static partial class Program
             ("2.11.5 AP联动所有权与冲突", ApBindingGuards),
             ("2.11.5 AP联动两种批量入口", ApBindingBatches),
             ("2.11.5 AP联动失败恢复及旧配置", ApBindingRecovery),
+            ("D2复核 备份完整性与隔离", D2Integrity),
+            ("D2复核 继承还原与底包", D2Inherited),
+            ("D2复核 项目与词典发现", D2Discovery),
+            ("D2复核 嵌套模块与合并预览", D2Modules),
+            ("D2复核 编辑图缓存失效", D2EditorCache),
+            ("事务冲突 源码恢复预检和中断重试", SourceRestorePreflight),
+            ("事务冲突 草稿版本和部分应用", DraftRevisionConflicts),
             ("217301 源码首次覆盖和基础变化", ModernSource),
             ("217301 模板继承和规则覆盖", ModernOverrides),
             ("217301 实体运动与挂载", ModernWeapons),
@@ -281,6 +292,20 @@ internal static partial class Program
             ("1.9.10 单位图片导入组合与恢复", Unit1910ImportRestore),
             ("1.9.10 待创建单位图片与组合", Unit1910Creation),
             ("1.9.10 图片冲突与提交前保护", Unit1910Guards),
+            ("能力D · 独立评级表与威胁诊断", CapabilityDRatings),
+            ("能力D · 反雷达、观察参照与组合恢复", CapabilityDOptics),
+            ("能力D · 假旗显示与过滤隔离", CapabilityDLabels),
+            ("能力D · 侦察平台与识别边界", CapabilityDValidation),
+            ("能力D · 组合创建与事务恢复", CapabilityDApply),
+            ("能力C · 运输双角色及指挥创建", CapabilityCTransport),
+            ("能力C · 投弹策略与弹药", CapabilityCBomb),
+            ("能力C · 烟幕隔离与恢复", CapabilityCSmoke),
+            ("能力B · 两栖、部署、经验与恢复", CapabilityBTransaction),
+            ("能力B · 命令、合法变体与目标过滤", CapabilityBVariants),
+            ("能力B · 创建与字段冲突", CapabilityBCreation),
+            ("能力A · 两种部分应用顺序与恢复", CapabilityPartial),
+            ("能力A · 地形表与继承及冲突", CapabilityTerrain),
+            ("能力A · 兼容与创建改名", CapabilityBoundaries),
             ("1.9.9 生命周期与经验联合事务", Unit199Combined),
             ("1.9.9 命名空间与草稿依赖边界", Unit199ReferenceBoundaries),
             ("1.9.9 删除使用者与共享资源", Unit199DeleteReferences),
@@ -386,6 +411,11 @@ internal static partial class Program
         };
 
         if (args is ["--test", var filter]) tests = tests.Where(t => t.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (tests.Length == 0)
+        {
+            Console.Error.WriteLine("没有匹配的测试 / No matching tests: " + string.Join(" ", args));
+            return 2;
+        }
         var failed = 0;
         foreach (var test in tests)
         {

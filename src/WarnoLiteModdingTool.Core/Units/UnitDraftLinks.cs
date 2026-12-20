@@ -67,9 +67,9 @@ public static class UnitDraftLinks
                     Weapons.WeaponBatch.IsWeaponEdit(o) && Weapons.WeaponBatch.Dependencies(o).Contains(distance.ObjectName)).ToArray();
                 if (related.Any(o => result.ContainsKey(o.Id))) foreach (var op in related) if (result.TryAdd(op.Id, op)) changed = true;
             }
-            foreach (var structure in combined.Where(o => o.TargetKind == DraftTargetKind.WeaponStructure || o.TargetKind == DraftTargetKind.UnitCreate && UnitCreation.Read(o).WeaponStructures.Count > 0))
+            foreach (var structure in combined.Where(o => Transactions.WeaponStructurePlanner.Smoke(o) != null || o.TargetKind == DraftTargetKind.WeaponStructure || o.TargetKind == DraftTargetKind.UnitCreate && UnitCreation.Read(o).WeaponStructures.Count > 0))
             {
-                var states = Transactions.WeaponStructurePlanner.States([structure]);
+                var states = Transactions.WeaponStructurePlanner.Combined([structure]);
                 var names = states.SelectMany(state => state.Added.Select(a => a.Source.Name).Append(state.Weapon.Name)
                     .Concat(Weapons.WeaponStructure.Rows(state).Select(r => r.Ammo))).ToHashSet();
                 var related = combined.Where(o => o.Id == structure.Id || o.TargetKind == DraftTargetKind.UnitCreate && states.Any(s => o.ObjectName == s.CreationId) ||
@@ -86,7 +86,13 @@ public static class UnitDraftLinks
             }
             foreach (var identity in combined.Where(Lifecycle))
             {
-                var related = combined.Where(o => Touches(o, identity.ObjectName)).ToArray();
+                // v2 and later can revalidate its own inputs after unrelated scalar edits.
+                var independent = identity.TargetKind == DraftTargetKind.UnitCapabilities && UnitCapabilities.RequiresV12(identity);
+                var state = independent ? UnitCapabilities.Read(identity) : null;
+                if (state?.Smoke != null) independent = false;
+                var related = combined.Where(o => (!independent || o.TargetKind is not (DraftTargetKind.NdfField or DraftTargetKind.OptionalUnitModule) ||
+                    state!.Edits(o.FieldKey) ||
+                    o.FieldKey is "structure.tags" or "structure.specialties") && Touches(o, identity.ObjectName)).ToArray();
                 if (!related.Any(o => result.ContainsKey(o.Id))) continue;
                 foreach (var op in related.Append(identity)) if (result.TryAdd(op.Id, op)) changed = true;
             }

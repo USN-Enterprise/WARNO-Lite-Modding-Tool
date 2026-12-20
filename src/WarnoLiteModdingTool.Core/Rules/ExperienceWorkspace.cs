@@ -113,16 +113,18 @@ public sealed class ExperienceWorkspace
         var references = new List<Reference>();
         var doc = new NdfSyntaxDocument(parsed);
         var objectIndex = 0;
-        foreach (var r in doc.FindReferences("").Where(r => r.Raw.StartsWith("~/") || r.Raw.StartsWith("$/")))
+        foreach (var token in doc.Tokens)
         {
-            var offset = doc.StartOffset(r.Span);
+            var raw = token.Text;
+            if (!raw.StartsWith("~/", StringComparison.Ordinal) && !raw.StartsWith("$/", StringComparison.Ordinal)) continue;
+            var offset = token.Start;
             while (objectIndex < scan.Objects.Count && scan.Objects[objectIndex].CharacterOffset + scan.Objects[objectIndex].CharacterLength <= offset) objectIndex++;
             var owner = objectIndex < scan.Objects.Count && scan.Objects[objectIndex].CharacterOffset <= offset ? scan.Objects[objectIndex].Name : "@" + relative;
-            references.Add(new(r.Leaf, owner, relative, offset, r.Raw));
+            references.Add(new(NdfSyntaxDocument.Leaf(raw), owner, relative, offset, raw));
         }
         return new(declarations, references.ToArray());
     }
-    private static string MaskBlockComments(string text) => Regex.Replace(text,
+    private static string MaskBlockComments(string text) => !text.Contains("/*", StringComparison.Ordinal) ? text : Regex.Replace(text,
         "//[^\\r\\n]*|\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'|/\\*[\\s\\S]*?\\*/",
         m => m.Value.StartsWith("/*", StringComparison.Ordinal) ? new string(m.Value.Select(c => c is '\r' or '\n' ? c : ' ').ToArray()) : m.Value);
 

@@ -484,7 +484,7 @@ public sealed class WeaponWorkspaceViewModel : ObservableObject
             var viewModel = new WeaponFieldViewModel(field, resolved.GetValueOrDefault(id),
                 vm => PersistFieldAsync(vm, weaponName, mountIndex, scope, scopeLabel, selectedUnits))
             { ProjectRoot = _draftStore.ProjectRoot, LocalisationCatalog = _transactions.Data.Localisation, BatchLocked = WeaponBatch.Blocks(_draftStore.Operations, c => c.Weapon == weaponName || c.Ammo == field.OwnerObjectName),
-                StructureLocked = WarnoLiteModdingTool.Core.Transactions.WeaponStructurePlanner.States(_draftStore.Operations).Any(s => s.Weapon.Name == weaponName && (s.Shared || s.Unit == SelectedUnit?.InternalName)),
+                StructureLocked = WarnoLiteModdingTool.Core.Transactions.WeaponStructurePlanner.Combined(_draftStore.Operations).Any(s => s.Weapon.Name == weaponName && (s.Shared || s.Unit == SelectedUnit?.InternalName)),
                 EditContext = weaponName + ":" + mountIndex + ":" + scope + ":" + string.Join(",", selectedUnits) };
             if(field.Definition.FieldName=="Ammunition")viewModel.SetAmmoChoices(Localisation.UiText.Current.English?_ammoChoicesEnglish:_ammoChoicesChinese);
             viewModel.SetLocked(_transactions.IsTransactionBusy);

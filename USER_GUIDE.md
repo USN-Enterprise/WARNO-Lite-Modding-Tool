@@ -1,6 +1,6 @@
 # WARNO Lite Modding Tool User Guide
 
-For version **2.12.0**, Windows x64. Available fields and features depend on the selected Mod's data and structure.
+For version **2.13.0**, Windows x64. Available fields and features depend on the selected Mod's data and structure.
 
 [Home](README.md#english) · [中文教程](使用教程.md) · [Release notes](RELEASE_NOTES.md#english)
 
@@ -9,7 +9,7 @@ For version **2.12.0**, Windows x64. Available fields and features depend on the
 1. Select the Mod root containing `base.zip` and `GenerateMod.bat`. You can browse inherited NDFs even with an almost empty `GameData` folder. A local file overrides the entire matching template file. Standalone projects use their own files.
 2. Review the scope and new files in Draft overview. The first apply creates a full override. Restoring that backup removes the newly created override. Keep edits out of `base/` because official generation rebuilds it. Keep the original project and backups and review drafts again if the template changes.
 3. In Weapons, select a unit and mount to change the name. Professional mode exposes existing caliber, category, description, traits and image fields. Review display values after swapping ammo. Ambiguous matches retain the original values.
-4. For entity-only missiles, speed and acceleration apply to both movement configurations. Apply new slot structures first, then edit locally in Weapons or across references in Ammunition. Use 2.12.0 for schema 11 drafts. Older projects keep their existing structure. This build does not migrate them automatically.
+4. For entity-only missiles, speed and acceleration apply to both movement configurations. Apply new slot structures first, then edit locally in Weapons or across references in Ammunition. Use 2.13.0 for schema 11 drafts. Older projects keep their existing structure. This build does not migrate them automatically.
 
 ## Contents
 
@@ -66,7 +66,7 @@ For a first exercise, consider a dedicated test Mod. Transaction backups preserv
 3. Run `WarnoLiteModdingTool.exe`. Only one instance is allowed in the same Windows login session. If it reports that it is already running, return to the existing window.
 4. Before upgrading, close the old version normally. Extract the new version into a fresh directory. Drafts and transaction backups are stored inside the target Mod, not the editor installation.
 
-This guide covers the 2.12.0 portable release. For other versions, see the release notes included in the package.
+This guide covers the 2.13.0 portable release. For other versions, see the release notes included in the package.
 
 In 2.11.9, ordinary draft preview computation offers Cancel preview. Cancelling retains drafts and does not change formal files. Once formal application starts, the transaction follows its backup and recovery procedure. The first opening after upgrading rebuilds performance caches; existing drafts and backups remain available.
 
@@ -143,6 +143,10 @@ Drafts are stored in `<Mod>/.warno-editor/draft-v1.json`. Before switching proje
 
 ### 5.3 Restore applied changes
 
+Version 2.13.0 checks file digests before restoring new editor and source backups. Older backups remain readable. A warning appears if integrity cannot be verified. Keep your original backups and check an independent copy if a digest fails. The source editor excludes files under `.warno-editor`.
+
+Undoing the first override of a file inherited from `base.zip` removes the new physical file and restores inheritance. Check the template version if it has changed. New editor and source backups use version 2 manifests. Restoring change records on projects with a template creates version 5 receipts. Use this build or a compatible newer build to work with these records.
+
 Each application saves relevant originals and a transaction manifest under `<Mod>/.warno-editor/backups/<backup-id>/`, and writes a record under that Mod's `logs/` folder.
 
 1. In **Draft overview**, expand **Transaction backups and restore** and locate the relevant application.
@@ -173,12 +177,45 @@ Select a unit and edit supported fields in the relevant groups: costs, deploymen
 
 ### 6.2 Traits and abilities
 
-1. Open **Traits and abilities**.
-2. In basic mode, choose among the 15 supported groups of related traits and abilities. Read the current Mod's descriptions and role distinctions; the same icon may have different ability variants.
-3. Professional mode lets you search parseable existing abilities in the current Mod and add, replace, remove or clear them. Display tags can be edited separately.
-4. Save the draft in the window, inspect the preview and apply.
+1. Open **Traits and abilities** in the unit's basic information. Search by Chinese or English name, abbreviation, display key or full reference. Choose **On this unit** to review existing settings. Expand a row for sources and conditions.
+2. Basic mode keeps the 15 existing trait sets. Under **Armor & movement**, enable explosive reactive armor (ERA) or switch eligible infantry to the mountain terrain table. You can complete a missing setting or add a missing display label.
+3. Professional mode also lets you change the ERA flag or terrain reference independently. Use **Labels & references** to add, replace, remove or clear abilities and edit display labels. If a unit already used the mountain table, select a replacement before disabling it.
+4. Review the changes at the bottom. Use **Undo** for one of the new settings or **Reset all** for all trait changes in this window. Choose **Save draft**, then preview and apply from the draft overview. Cancel keeps the previous draft.
 
-A display tag alone does not grant the underlying ability. This feature primarily manages unit ability references and related display tags, not arbitrary shared ability-strength values. Unknown or ambiguous structures restrict writes.
+Adding a label alone grants no ability. Entries marked **Display edit only** require separate checks in the indicated modules. ERA leaves health and directional armor unchanged. Changing the terrain reference preserves base speed, pathfinding and shared table definitions. ERA and terrain drafts use schema 12. Saving amphibious movement, deployment or experience settings requires schema 13. Older builds cannot read an upgraded draft. Viewing settings alone does not upgrade it.
+
+**Additional unit settings**
+
+- Under **Armor & movement**, expand **Amphibious**. Pathfinding and movement switch together, keeping tracks or wheels and the existing terrain table. Ambiguous path types and mismatched pairs block conversion.
+- Under **Deployment, XP & special abilities**, choose a distance used in this mod or enter a non-negative GRU value and click **Set distance**. LBU estimates use the mod’s scale when available. Removing the airborne label keeps the distance. Forward deployment does not enable airdrops. Choose the special forces label and XP route separately. Starting veterancy, role and noSIGINT stay unchanged. Edit a pending standalone parameter in its original editor.
+- The gunship set requires recognized fixed-wing modules. Gunship affects target filters and leaves attack strategies unchanged. UAV only adds its modifiers. The artillery firing signature can expose a unit to detection. Neither adds a label.
+- Expand **Trait sets** to review branches, conditions and filters. Instructor and IFV branches retain shared labels. GSR adds the isGSR jamming target tag and leaves reco_radar unchanged. SIGINT combines close and far detection with optional feedback. Adding the first or removing the last ability shows a UseCapacite notice. Orders remain unchanged. The dependency on this order has not been verified in game.
+
+**Transport, command, bombing and smoke**
+
+- Under **Transport & command**, edit carrier tags and passenger airlift eligibility separately. Expand the list of candidates to review seat counts, tag changes and transport assignments. Matching is provisional. Divisions, decks and strategic packs stay unchanged. Select labels independently. Transport 1 and 2 do not denote seats.
+- To add a carrier module, choose a reference unit on the same platform. **Add carrier and copy orders** creates a private copy of the order table with the listed loading and unloading commands. It preserves the original table. Conflicting or unresolved orders and helicopters without Land block copying.
+- Compare command modules, influence values and tags by platform. Only missing parts are added. Cost, role and model stay intact. Undo the current addition without stripping existing command settings.
+- Under **Bombing & smoke**, inspect strategy order, definitions and bomb mounts. Switch one known bombing entry in place. Missing bombs, orders, labels or ambiguous priorities block conversion. Labels remain separate.
+- For vehicle smoke, select a source in this mod and an existing target mount. The editor checks ammo, smoke entity, orders and presentation. Removing a confirmed launcher preserves other smoke weapons. The launcher and label share a draft. Applying isolates shared weapons. The standalone weapon slot editor saves separately.
+- The new settings require draft schema 14, including changes saved in the creation wizard. Use this build or a compatible version to continue editing upgraded drafts.
+
+**Fourth batch · False flag & recon**
+
+- In **Units → Traits and abilities → False flag & recon**, expand either row. The button at the right changes only the label. You can add a label declared or used in the current mod.
+- Compare units carrying the false flag label, their noSIGINT tags, appearance references and identification settings. Use + or − to change noSIGINT separately. Check which abilities allow or exclude the target. Neither the label nor the tag confirms how an enemy sees the unit.
+- Review role, factory, deployment shift and three sets of detection values. Edit vision, optics and concealment on the unit page. Reco and platform tags are independent. Adding either requires an example on the same platform in this mod. Fixed-wing aircraft may have Avion_Reco alone.
+- In **Reconnaissance**, enter a base probability from 0 to 1 and a positive roll interval, using a decimal point. Select **Set identification** to preview the changes or save the draft directly. **Reset identification** restores just these two settings. Missing, ambiguous and shared fields are read-only, as are appearance and visibility rule references.
+- The new tag and identification operations require draft schema 15, including newly created units. Use this build or a compatible version for upgraded drafts. In-game disguise and identification effects still need testing.
+
+**Threat diagnostics and reconnaissance**
+
+- Expand **False flag** to check the original threat score and compare units on the same platform. Negative values are preserved. Missing, shared, unresolved and ambiguous modules are flagged. Stock false flag infantry and some ordinary vehicles lack the module. This check leaves it intact.
+- **Reconnaissance** shows the battlefield marker and armory band separately. Ground units and helicopters use Reco and standard optics for the marker. Aircraft use Avion_Reco and high-altitude optics. Expand the rating criteria to see the mod’s thresholds and source files. The two tables can differ at a boundary. These are static ratings, not spotting distances.
+- **Forward deployment** offers distances from recon and airborne recon units on this platform. Selecting one fills the pending value. Alternatively, enter a custom distance in GRU. Recon and airborne deployment share one setting. The latest value replaces the previous one. Aircraft and unknown platforms keep their existing setup.
+- Under **Use a recon profile from this platform**, choose a reference, review the differences, check any of the three optics axes, probability and interval, then select **Use checked values**. The reference stays unchanged. Edit pending unit-page optics drafts on the unit page. Use **Save draft and go to unit fields** to return to the corresponding setting.
+- A supported AntiRadar entry has its own input and reset. Resetting the other three axes leaves it intact. Use the set buttons to preview values or save directly to validate input. The editor does not add a missing AntiRadar entry.
+- Changing optics through this window requires schema 16. Version 2.12.0 and earlier releases cannot open upgraded drafts. Version 2.13.0 continues to read previous supported schemas. Try it on a project copy first.
 
 ### 6.3 Batch-edit units
 
@@ -255,7 +292,7 @@ Batch operations require explicit per-unit Weapon and mount choices, followed by
 
 The first structure save uses outer draft schema 2 and backs up any schema-1 draft unchanged to `.warno-editor/draft-before-structure-*.json`. Version 1.9.16 refuses these new drafts. Use this version to handle them; do not edit the schema number manually. Formal writes use the common preview, backup and recoverable transaction workflow.
 
-**Preview limits:** Synthetic transaction tests and WPF construction/binding checks passed. Actual visual inspection of the new windows remains incomplete because desktop-tool approval was denied. Official generation and in-game display, firing, ammunition consumption and resupply have not been verified.
+**Preview limits:** Synthetic transaction tests and WPF construction/binding checks passed. Visual inspection of the weapon slot windows remains incomplete. Official generation and in-game display, firing, ammunition consumption and resupply have not been verified.
 
 ### 7.3 Ammunition: shared objects and batches
 

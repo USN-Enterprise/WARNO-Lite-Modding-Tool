@@ -20,6 +20,20 @@ public sealed class ExperienceCatalog
             foreach(var o in new NdfTopLevelScanner().Scan(text,path,"experience",root).Objects)
             {if(!objects.TryGetValue(o.Name,out var list))objects[o.Name]=list=[];list.Add((o.TypeName,text.Substring(o.CharacterOffset,o.CharacterLength)));}
         }
+        return Analyze(result, objects);
+    }
+
+    // Recheck the actual candidate graph, including simultaneous rule changes.
+    public static ExperienceCatalog FromGraph(UnitProjectGraph graph)
+    {
+        var objects = graph.Objects.Where(o => UnitProjectGraph.Normalize(o.RelativeSourceFile).StartsWith("GameData/", StringComparison.OrdinalIgnoreCase)
+            && o.TypeName is "TExperienceLevelsPackDescriptor" or "TEffectsPackDescriptor")
+            .GroupBy(o => o.Name).ToDictionary(g => g.Key, g => g.Select(o => (o.TypeName, graph.Body(o))).ToList());
+        return Analyze(new(), objects);
+    }
+
+    private static ExperienceCatalog Analyze(ExperienceCatalog result, Dictionary<string,List<(string Type,string Text)>> objects)
+    {
         foreach(var (name,items) in objects.Where(p=>p.Value.Any(o=>o.Type=="TExperienceLevelsPackDescriptor")))
         {
             string? error=null;var summary=new List<string>();

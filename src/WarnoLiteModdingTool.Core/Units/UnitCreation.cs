@@ -77,10 +77,25 @@ public static class UnitCreation
         Assign(doc,source,edits,mother.Source.TypeName,"DescriptorId","GUID:{"+state.Guid+"}");
         foreach(var span in doc.FindAssignmentsAnywhere("DescriptorId")){if(edits.Any(e=>e.Offset==doc.StartOffset(span)))continue;edits.Add(new(doc.StartOffset(span),doc.Length(span),doc.Raw(span),"GUID:{"+Guid.NewGuid()+"}","模块GUID"));}
         Assign(doc,source,edits,mother.Source.TypeName,"ClassNameForDebug","'"+state.Id["Descriptor_".Length..]+"'");
+        foreach (var type in new[] { "TUnitUIModuleDescriptor", "TTagsModuleDescriptor" })
+        {
+            var modules = doc.FindConstructors(type);
+            if (modules.Count > 1 || modules.Any(m => !UnitCapabilities.DirectModule(doc, m)))
+                throw new InvalidDataException("母版模块不唯一或嵌套 / Ambiguous or nested module: " + type);
+        }
         Assign(doc,source,edits,"TUnitUIModuleDescriptor","NameToken","'"+state.Token+"'");
         foreach(var tagSet in doc.FindConstructors("TTagsModuleDescriptor").SelectMany(c=>doc.FindDirectAssignments(c,"TagSet")))
             foreach(var span in doc.ReadArrayElements(tagSet))if(NdfSyntaxDocument.Unquote(doc.Raw(span)).StartsWith("UNITE_",StringComparison.Ordinal))edits.Add(new(doc.StartOffset(span),doc.Length(span),doc.Raw(span),'"'+"UNITE_"+state.Id["Descriptor_Unit_".Length..]+'"',"身份标签"));
         var finalFields = new Dictionary<string,string>(state.Fields);
+        if (state.Capabilities is {} special)
+        foreach (var key in state.Fields.Keys.Where(special.Edits))
+        {
+            var desired = special.ChangeFor(key);
+            if (mother.Field(key) is not {} field || !UnitValueConverter.TryFormatTarget(field, state.Fields[key], out _, out var raw, out _) ||
+                raw != desired!.After)
+                throw new InvalidDataException("创建字段与能力冲突 / Conflicting creation and capability fields: " + key);
+            finalFields.Remove(key);
+        }
         if (finalFields.TryGetValue(AviationMovement.Speed, out var aviationSpeed) && AviationMovement.SpeedFields(mother).Count > 1)
         {
             var linked = AviationMovement.SpeedDrafts(mother, aviationSpeed);
@@ -105,9 +120,9 @@ public static class UnitCreation
         if (state.Capabilities is null) return result;
         // A pending unit can be edited through its projected identity, then renamed.
         // Creation owns UNITE tags; capability changes carry only non-identity tags.
-        var identity = UnitCapabilities.FromBody(result).Tags.Where(t => t.StartsWith("UNITE_", StringComparison.Ordinal)).ToArray();
+        var identity = UnitCapabilities.Baseline(result, state.Capabilities).Tags.Where(t => t.StartsWith("UNITE_", StringComparison.Ordinal)).ToArray();
         UnitCapabilityState Rebase(UnitCapabilityState value) => value with { Tags = value.Tags.Where(t => !t.StartsWith("UNITE_", StringComparison.Ordinal)).Concat(identity).ToArray() };
-        return UnitCapabilities.Apply(result, Rebase(UnitCapabilities.FromBody(source)), Rebase(state.Capabilities));
+        return UnitCapabilities.Apply(result, Rebase(UnitCapabilities.Baseline(source, state.Capabilities)), Rebase(state.Capabilities));
     }
     public static UnitRecord Project(UnitRecord mother,UnitCreationState state,string source)
     {
@@ -133,10 +148,23 @@ public static class UnitCreation
             var state=Read(op);var mother=units.Units.Single(u=>u.Name==state.Mother);
             var graph=new UnitProjectGraph(root,files);
             UnitIdentityEditing.RequireAvailable(state.Id,graph,operations,state.Id);
+            // A clone can retain unrelated unresolved mother references. Keep those under
+            // the inherited-reference checks and reject competing UI/tag modules.
+            UnitCapabilities.ValidateModuleScope(op.BaselineRaw, graph, mother.Source.RelativeSourceFile, "TUnitUIModuleDescriptor", inherited: true);
+            UnitCapabilities.ValidateModuleScope(op.BaselineRaw, graph, mother.Source.RelativeSourceFile, "TTagsModuleDescriptor", inherited: true);
             var registration=UnitIdentityEditing.NewRegistration(graph,mother,state.Id);
             var serializerPath=UnitIdentityEditing.Registration(graph,graph.RequireObject(mother.Source.RelativeSourceFile,mother.Name)).File.Path;
-            if(state.Capabilities is not null) UnitCapabilities.ValidateModuleScope(op.BaselineRaw,graph,mother.Source.RelativeSourceFile);
-            if(state.Capabilities is not null) foreach(var skill in state.Capabilities.Skills.Except(UnitCapabilities.FromBody(op.BaselineRaw).Skills)) UnitCapabilities.ValidateReference(graph,mother.Source.RelativeSourceFile,skill);
+            if (state.Capabilities is {} abilities)
+            {
+                UnitCapabilities.ValidateState(abilities);
+                var before = UnitCapabilities.Baseline(op.BaselineRaw, abilities);
+                var file = mother.Source.RelativeSourceFile;
+                CapabilityFields.ValidateDependencies(graph, file, op.BaselineRaw, abilities);
+                if (!abilities.Skills.SequenceEqual(before.Skills)) UnitCapabilities.ValidateModuleScope(op.BaselineRaw, graph, file);
+                if (!abilities.Tags.SequenceEqual(before.Tags)) UnitCapabilities.ValidateModuleScope(op.BaselineRaw, graph, file, "TTagsModuleDescriptor");
+                if (!abilities.Specialties.SequenceEqual(before.Specialties)) UnitCapabilities.ValidateModuleScope(op.BaselineRaw, graph, file, "TUnitUIModuleDescriptor");
+                foreach (var skill in abilities.Skills.Except(before.Skills)) UnitCapabilities.ValidateReference(graph, file, skill);
+            }
             if(!existingNames.Add(state.Id)||!tokens.Add(state.Token)||!ids.Add(state.SerializerId))throw new TransactionValidationException("新单位身份冲突");
             if(!guids.Add("GUID:{"+state.Guid+"}"))throw new TransactionValidationException("新单位GUID已占用");
             var clone=Clone(mother,state,op.BaselineRaw);

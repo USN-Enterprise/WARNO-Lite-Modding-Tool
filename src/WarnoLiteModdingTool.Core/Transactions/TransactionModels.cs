@@ -28,6 +28,7 @@ public sealed record ApplyPreview(
     IReadOnlyList<string> ValidationMessages)
 {
     public string? TemplateDigest { get; init; }
+    internal string? DraftRevision { get; init; }
     public string[] ObservedFiles { get; init; } = [];
     public Dictionary<string, byte[]?>? SourceSnapshot { get; init; }
     public string[] SourceCatalogErrors { get; init; } = [];
@@ -52,7 +53,11 @@ public sealed record RestorePreview(
     string RestoreBackupId,
     DateTimeOffset PreparedUtc,
     IReadOnlyList<PlannedFileChange> Files,
-    IReadOnlyList<string> ValidationMessages);
+    IReadOnlyList<string> ValidationMessages)
+{
+    internal string? TemplateDigest { get; init; }
+    public bool LegacyBackup { get; init; }
+}
 
 public sealed record TransactionResult(
     bool Succeeded,
@@ -72,7 +77,10 @@ public sealed record TransactionManifest(
     IReadOnlyList<TransactionManifestFile> Files,
     IReadOnlyList<string> CommittedFiles,
     IReadOnlyList<DraftOperation> Operations,
-    string? Error);
+    string? Error)
+{
+    public string? TemplateDigest { get; init; }
+}
 
 public sealed record TransactionManifestFile(
     string RelativePath,
@@ -80,7 +88,10 @@ public sealed record TransactionManifestFile(
     bool Existed,
     long OriginalLength,
     DateTime? OriginalLastWriteUtc,
-    string? OriginalBackupPath);
+    string? OriginalBackupPath)
+{
+    public Changes.ContentStamp? OriginalStamp { get; init; }
+}
 
 public sealed record BackupSummary(
     string BackupId,

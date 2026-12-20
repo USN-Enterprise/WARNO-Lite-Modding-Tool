@@ -22,6 +22,18 @@ public sealed class UnitProjectLoader(
             { Rules = ProjectReadScope.Memo("rules", () => Rules.RuleWorkspace.Load(context.Layout.RootPath)).NewSession() };
     }
 
+    // Capability-only transactions resolve their cross-unit dependencies on the full
+    // project graph. Only selected units need editable field rows for the draft resolver.
+    internal UnitWorkspaceData LoadCapabilityTargets(ModProjectContext context, ProjectIndexResult index, CancellationToken token)
+    {
+        var objects = index.Objects.Where(o => o.ModuleKey == "units").ToArray();
+        var sources = objects.Select(o => o.SourceFile).Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(path => path, ProjectReadScope.ReadAllText, StringComparer.OrdinalIgnoreCase);
+        var units = _catalogBuilder.Build(objects, sources, token, applyChoices: false);
+        return new(units, new(new Dictionary<string, IReadOnlyList<string>>(), new Dictionary<string, IReadOnlyList<string>>(),
+            new Dictionary<string, IReadOnlyList<string>>()), _localisationLoader.Load(context), DamageResistanceCatalog.Load(context), []);
+    }
+
     public Task<UnitWorkspaceData> LoadAsync(
         ModProjectContext context,
         ProjectIndexResult index,
@@ -58,7 +70,11 @@ public sealed class UnitProjectLoader(
                 unit.Source.CharacterOffset, unit.Source.CharacterLength, () => new UnitLinks(unit.Weapons, unit.PresentationReferences));
         }
         var restoredBySource = restored.ToDictionary(u => (u.Source.SourceFile, u.Source.CharacterOffset));
-        var rebuilt = _catalogBuilder.Build(unitObjects.Where(o => !restoredBySource.ContainsKey((o.SourceFile, o.CharacterOffset))).ToArray(), sources, cancellationToken, applyChoices: false, referencesOnly: referencesOnly);
+        // Extract references while the field reader still owns the syntax tree.
+        // Keep only the compact result. Reused fields can still fall back to the link projection.
+        var freshLinks = new Dictionary<NdfObjectInfo, UnitLinks>();
+        var rebuilt = _catalogBuilder.BuildCore(unitObjects.Where(o => !restoredBySource.ContainsKey((o.SourceFile, o.CharacterOffset))).ToArray(),
+            sources, cancellationToken, false, referencesOnly, (obj, doc) => freshLinks[obj] = ReadLinks(doc));
         foreach (var unit in rebuilt) restoredBySource.Add((unit.Source.SourceFile, unit.Source.CharacterOffset), unit);
         var units = unitObjects.Where(o => restoredBySource.ContainsKey((o.SourceFile, o.CharacterOffset))).Select(o => restoredBySource[(o.SourceFile, o.CharacterOffset)]).ToArray();
         var damageResistance = ProjectReadScope.Memo("damage-resistance", () => DamageResistanceCatalog.Load(context));
@@ -95,17 +111,8 @@ public sealed class UnitProjectLoader(
 
             var links = ProjectReadScope.ObjectValue("unit-links:" + unit.Source.SourceFile + ":" + unit.Name, source,
                 unit.Source.CharacterOffset, unit.Source.CharacterLength, () =>
-            {
-                var document = new NdfSyntaxDocument(source, unit.Source.CharacterOffset, unit.Source.CharacterLength);
-                return new UnitLinks(document.FindReferenceLeaves("WeaponDescriptor_"), document.FindReferenceLeaves(string.Empty)
-                .Where(item => item.Contains("MissileCarriage", StringComparison.OrdinalIgnoreCase) ||
-                               item.Contains("Depiction", StringComparison.OrdinalIgnoreCase) ||
-                               item.StartsWith("Modele_", StringComparison.Ordinal) ||
-                               item.StartsWith("Texture_Button", StringComparison.Ordinal))
-                .Distinct(StringComparer.Ordinal)
-                .Order(StringComparer.Ordinal)
-                .ToArray());
-            });
+                    freshLinks.TryGetValue(unit.Source, out var fresh) ? fresh :
+                    ReadLinks(new NdfSyntaxDocument(source, unit.Source.CharacterOffset, unit.Source.CharacterLength)));
             var weapons = links.Weapons;
             unit.PresentationReferences = links.Presentation;
             var ammo = weapons
@@ -208,6 +215,14 @@ public sealed class UnitProjectLoader(
                             : "NameToken 字段缺失或多义";
         }
     }
+
+    private static UnitLinks ReadLinks(NdfSyntaxDocument document) =>
+        new(document.FindReferenceLeaves("WeaponDescriptor_"), document.FindReferenceLeaves(string.Empty)
+            .Where(item => item.Contains("MissileCarriage", StringComparison.OrdinalIgnoreCase) ||
+                           item.Contains("Depiction", StringComparison.OrdinalIgnoreCase) ||
+                           item.StartsWith("Modele_", StringComparison.Ordinal) ||
+                           item.StartsWith("Texture_Button", StringComparison.Ordinal))
+            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray());
 
     private sealed record UnitLinks(IReadOnlyList<string> Weapons, IReadOnlyList<string> Presentation);
 

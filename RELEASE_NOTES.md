@@ -6,6 +6,15 @@
 
 仅列出功能更新和影响使用的问题修复。
 
+## 2.13.0 — 2026-12-20（Windows x64 便携版）
+
+- 在“单位 → 特性与实际能力”中分别核对显示图标、标签和实际配置。按所选 Mod 的结构编辑反应装甲、地形速度表、两栖、前置部署和经验类型。创建向导会带入尚未保存的角色与生产栏位。
+- 增加运输与乘员、指挥、投弹策略和烟幕配置检查。侦察页可对照同平台单位、查看项目评级阈值，调整观察强度、反雷达和识别参数。假旗威胁值仅作诊断。游戏内选靶和识别效果尚未实测。
+- 合并同文件中互不依赖的能力修改，减少重复解析。短时间内重开能力窗口会先核对文件与底包，再复用索引。嵌套或多义模块会阻止不安全的写入。
+- 修复独立规则项目及继承词典识别、部分只读提示和预览说明。新备份在恢复前核对摘要，源码编辑器排除内部备份目录，修正首次覆盖继承文件时的还原与失败回滚。
+- **升级前请保留完整项目副本，包括 `.warno-editor`。** 保存新增能力可能将草稿升级至版本 12–16。新业务及源码备份使用清单版本 2，带底包的修改记录还原使用回执版本 5。请用 2.13.0 或兼容版本继续处理。旧备份缺少摘要时会提示。
+- **许可变更** 自本版起，项目原创代码与文档使用 [MIT + NO CLAUDE（MITNC-1.0）](LICENSE)。v2.12.0 及此前按 MIT 发布的副本仍适用原许可。游戏资料和第三方组件的权利归属不变。
+
 ## 2.12.0 — 2026-12-18（Windows x64 便携版）
 
 - 支持 217301 按文件继承的工程、TacticalUnits、拆分的规则常量和新版武器挂载显示字段。
@@ -434,6 +443,15 @@
 [中文](#chinese) | [English](#english)
 
 Feature updates and fixes that affect everyday use.
+
+## 2.13.0 — 2026-12-20 (Windows x64 portable release)
+
+- In **Units → Traits and abilities**, review icons, tags and actual settings separately. Edit reactive armor, terrain speed tables, amphibious movement, forward deployment and experience types where supported by the Mod. The creation wizard now passes unsaved role and production choices to this window.
+- Check transports, passengers, command, bombing behavior and smoke settings. Compare recon profiles across similar units, inspect project rating thresholds and adjust optics, anti-radar and identification parameters. False-flag threat values are read-only diagnostics. In-game targeting and identification remain unverified.
+- Independent ability edits in one file now share a planning pass. Reopening the window can reuse indexes after the files and template have been checked. Ambiguous or nested modules block unsafe edits.
+- Fixed detection of rule-only projects and inherited dictionaries, some read-only messages and preview summaries. New backups are checked before restore. The source editor excludes internal backups. Undo and rollback now preserve inheritance on first overrides.
+- **Keep a full project copy including `.warno-editor` before upgrading.** Saving new abilities may upgrade drafts to schemas 12–16. New business and source backup manifests use version 2. Change restores with a base archive use version 5 receipts. Continue with 2.13.0 or a compatible version. Older backups without digests show a warning.
+- **License change** Starting with this release, original project code and documentation use [MIT + NO CLAUDE (MITNC-1.0)](LICENSE). Copies released under MIT through v2.12.0 retain their original terms. Game content and third-party components remain under their respective terms.
 
 ## 2.12.0 — 2026-12-18 (Windows x64 portable release)
 

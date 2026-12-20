@@ -77,7 +77,7 @@ public static class ChangeCapture
             else
             {
                 if (!Directory.Exists(_root)) throw new DirectoryNotFoundException(_root);
-                if (!Directory.Exists(Path.Combine(_root, "GameData")) && !Directory.Exists(Path.Combine(_root, "CommonData")))
+                if (!Directory.Exists(Path.Combine(_root, "GameData")) && !Directory.Exists(Path.Combine(_root, "CommonData")) && ModSources.Open(_root) == null)
                     throw new InvalidDataException("请选择包含 GameData 或 CommonData 的 Mod 根目录 / Select a Mod root containing GameData or CommonData");
                 Paths = Enumerate().ToArray();
             }

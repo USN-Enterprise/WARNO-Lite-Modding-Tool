@@ -432,7 +432,9 @@ public partial class SourceWorkspaceWindow : Window
             if (_store.Operations.Where(o => o.TargetKind == DraftTargetKind.SourceFile).All(o => chosen.Drafts.TryGetValue(o.Id, out var time) && time == o.UpdatedUtc)) { await SourceTransactions.Cleanup(chosen, _store); _main.SourceDraftsChanged(); SetOutput(T("已收尾已提交草稿。再次打开可恢复备份。", "Committed drafts cleaned up. Open history again to restore.")); return; }
             throw new InvalidOperationException(T("恢复已完成批次前，请先处理源码草稿。", "Resolve source drafts before restoring a completed transaction."));
         }
-        if (MessageBox.Show(this, chosen.Id + "\n" + T("恢复到该批次修改前？", "Restore files to their state before this transaction?"), Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+        if (MessageBox.Show(this, chosen.Id + "\n" +
+            (chosen.Version == 1 ? T("旧版备份缺少摘要，完整性未验证。\n", "Legacy backup integrity unverified.\n") : "") +
+            T("恢复到该批次修改前？", "Restore files to their state before this transaction?"), Title, MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
         await Task.Run(() => SourceTransactions.Restore(_root, chosen.Id));
         foreach (var doc in _documents.Values.Where(d => !_store.Operations.Any(o => o.TargetKind == DraftTargetKind.SourceFile && o.RelativeSourceFile.Equals(d.Path, StringComparison.OrdinalIgnoreCase))))
         { doc.Data = SourceFiles.Open(_root, doc.Path); doc.Editor.Text = doc.Data.Text; doc.Dirty = false; UpdateHeader(doc); }

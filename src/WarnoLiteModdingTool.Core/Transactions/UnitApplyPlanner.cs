@@ -72,13 +72,14 @@ public sealed class UnitApplyPlanner(
         var deleteNames = allOperations.Where(o=>o.TargetKind==DraftTargetKind.UnitDelete).Select(o=>o.ObjectName).ToHashSet();
         operations = allOperations.Where(o=>!deleteNames.Contains(o.ObjectName)||o.TargetKind==DraftTargetKind.UnitDelete).ToArray();
         if (operations.All(MissileDebugRepair.IsRepair))
-            return MissileRepairPlanner.Prepare(root, operations, currentDrafts.Operations, cancellationToken, repairProgress);
+            return MissileRepairPlanner.Prepare(root, operations, currentDrafts.Operations, cancellationToken, repairProgress)
+                with { DraftRevision = currentDrafts.PersistedRevision };
         var sharedMotionOnly = operations.Any(MissileMotion.Has) && operations.All(o => MissileDebugRepair.IsRepair(o) ||
             o.TargetKind == DraftTargetKind.AmmoField && o.EditScope == DraftEditScope.AllReferences && MissileMotion.IsParameter(o.FieldKey) &&
             MissileMotion.Has(o) && o.ApBindings is null && !o.InsertAmmoField);
         var lifecycle = allOperations.Any(o=>MissileMotion.Has(o)||MissileDebugRepair.IsRepair(o)||ApBinding.Has(o)||UnitDraftLinks.Lifecycle(o)||o.TargetKind is DraftTargetKind.UnitCreate or DraftTargetKind.UnitPicture or DraftTargetKind.WeaponBatch or DraftTargetKind.WeaponStructure or DraftTargetKind.DamageDistance);
         var sharedAmmo = allOperations.Any(Batch.AmmoBatchPlanner.IsShared);
-        var reviewInputs = lifecycle || sharedAmmo || allOperations.Any(o => o.InsertAmmoField || AmmoProfessional.RequiresV3(o.FieldKey) || o.TargetKind is DraftTargetKind.DivisionText or DraftTargetKind.DivisionIdentity or DraftTargetKind.TerrainField or DraftTargetKind.DamageRule or DraftTargetKind.DamageDistance);
+        var reviewInputs = lifecycle || sharedAmmo || allOperations.Any(o => o.FieldKey is "structure.tags" or "structure.specialties") || allOperations.Any(o => o.InsertAmmoField || AmmoProfessional.RequiresV3(o.FieldKey) || o.TargetKind is DraftTargetKind.DivisionText or DraftTargetKind.DivisionIdentity or DraftTargetKind.TerrainField or DraftTargetKind.DamageRule or DraftTargetKind.DamageDistance);
         var deletionReview = operations.Any(UnitDeletionV2.IsNew) ? UnitProjectGraph.Read(root, deletionScope: true) : null;
         var unitReview = reviewInputs && deletionReview is null ? allOperations.Any(o => MissileMotion.Has(o) || MissileDebugRepair.IsRepair(o))
             ? new Dictionary<string, byte[]>(MissileDebugRepair.Analyze(root, cancellationToken, repairProgress).Dependencies, StringComparer.OrdinalIgnoreCase)
@@ -100,13 +101,14 @@ public sealed class UnitApplyPlanner(
             throw new TransactionValidationException("单位模块当前不可安全写入；请先处理扫描诊断。");
         }
 
-        var hasWeaponOperations = operations.Any(item => item.TargetKind is
+        var smokeStructure = operations.Any(o => WeaponStructurePlanner.Smoke(o) != null);
+        var hasWeaponOperations = smokeStructure || operations.Any(item => item.TargetKind is
             DraftTargetKind.WeaponField or DraftTargetKind.MountedWeaponAmmo or DraftTargetKind.AmmoField or DraftTargetKind.UnitWeaponReference or DraftTargetKind.UnitCreate or DraftTargetKind.AmmoName or DraftTargetKind.WeaponBatch or DraftTargetKind.WeaponStructure or DraftTargetKind.DamageDistance);
         if (hasWeaponOperations)
         {
             var weaponCapability = index.Modules.FirstOrDefault(item => item.Key == "weapons");
             var ammoCapability = index.Modules.FirstOrDefault(item => item.Key == "ammo");
-            var needsWeapons = operations.Any(o => o.TargetKind is DraftTargetKind.WeaponField or DraftTargetKind.MountedWeaponAmmo or DraftTargetKind.UnitWeaponReference or DraftTargetKind.UnitCreate or DraftTargetKind.WeaponBatch or DraftTargetKind.WeaponStructure || o.TargetKind == DraftTargetKind.AmmoField && !Batch.AmmoBatchPlanner.IsShared(o) || o.TargetKind == DraftTargetKind.DamageDistance && o.EditScope != DraftEditScope.AllReferences);
+            var needsWeapons = smokeStructure || operations.Any(o => o.TargetKind is DraftTargetKind.WeaponField or DraftTargetKind.MountedWeaponAmmo or DraftTargetKind.UnitWeaponReference or DraftTargetKind.UnitCreate or DraftTargetKind.WeaponBatch or DraftTargetKind.WeaponStructure || o.TargetKind == DraftTargetKind.AmmoField && !Batch.AmmoBatchPlanner.IsShared(o) || o.TargetKind == DraftTargetKind.DamageDistance && o.EditScope != DraftEditScope.AllReferences);
             if ((needsWeapons && weaponCapability?.CanScan != true) || weaponCapability?.Availability == ModuleAvailability.ParseError || unitCapability?.Availability == ModuleAvailability.ParseError ||
                 ammoCapability?.CanScan != true || ammoCapability.Availability == ModuleAvailability.ParseError)
             {
@@ -117,11 +119,13 @@ public sealed class UnitApplyPlanner(
         repairProgress?.Report(new("核对草稿 / Checking drafts", 0, operations.Count));
         // Ordinary inline unit fields only need the selected unit baselines. The full
         // index and final candidate graph still validate file syntax and relationships.
+        var capabilityOnly = !hasWeaponOperations && operations.All(o => o.TargetKind == DraftTargetKind.UnitCapabilities);
         var ordinaryUnits = operations.All(o => o.TargetKind == DraftTargetKind.NdfField && !MissileMotion.Has(o) && !ApBinding.Has(o));
         var unitNames = operations.Select(o => o.ObjectName).ToHashSet(StringComparer.Ordinal);
-        var unitIndex = ordinaryUnits ? index with { Objects = index.Objects.Where(o => o.ModuleKey != "units" || unitNames.Contains(o.Name)).ToArray() } : index;
+        var unitIndex = ordinaryUnits || capabilityOnly ? index with { Objects = index.Objects.Where(o => o.ModuleKey != "units" || unitNames.Contains(o.Name)).ToArray() } : index;
         var rulesOnly = operations.All(o => o.TargetKind is DraftTargetKind.GlobalRule or DraftTargetKind.ExperienceLevel or DraftTargetKind.TerrainField or DraftTargetKind.DamageRule);
-        var workspace = sharedMotionOnly || rulesOnly ? _unitLoader.LoadWithoutUnitFields(context, cancellationToken) :
+        var workspace = capabilityOnly ? _unitLoader.LoadCapabilityTargets(context, unitIndex, cancellationToken) :
+            sharedMotionOnly || rulesOnly ? _unitLoader.LoadWithoutUnitFields(context, cancellationToken) :
             await _unitLoader.LoadAsync(context, unitIndex, cancellationToken, referencesOnly: operations.All(Batch.AmmoBatchPlanner.IsShared));
         WeaponWorkspaceData? weaponWorkspace = null;
         if (hasWeaponOperations)
@@ -157,6 +161,14 @@ public sealed class UnitApplyPlanner(
         }
 
         ValidateOperationIdentity(operations);
+        foreach (var raw in operations.Where(o => o.TargetKind is DraftTargetKind.NdfField or DraftTargetKind.OptionalUnitModule &&
+                     o.FieldKey is "structure.tags" or "structure.specialties"))
+        {
+            var graph = UnitProjectGraph.Read(root);
+            var unit = graph.RequireObject(raw.RelativeSourceFile, raw.ObjectName);
+            UnitCapabilities.ValidateModuleScope(graph.Body(unit), graph, raw.RelativeSourceFile,
+                raw.FieldKey == "structure.tags" ? "TTagsModuleDescriptor" : "TUnitUIModuleDescriptor");
+        }
         if (weaponWorkspace is not null && (operations.Any(ApBinding.Has) || operations.Any(o => o.FieldKey == ApBinding.PiercingKey || o.FieldKey == DamageDistance.ReferenceKey)))
             operations = ApBinding.Expand(weaponWorkspace, workspace.Rules!.Damage, operations);
         var damageOperations = operations;
@@ -269,40 +281,14 @@ public sealed class UnitApplyPlanner(
             if (operation.FieldKey == "structure.specialties")
             {
                 var modules = document.FindConstructors("TUnitUIModuleDescriptor");
-                if (modules.Count != 1 || document.FindDirectAssignments(modules[0], "SpecialtiesList").Count != 0)
+                if (modules.Count != 1 || !UnitCapabilities.DirectModule(document, modules[0]) || document.FindDirectAssignments(modules[0], "SpecialtiesList").Count != 0)
                     throw new TransactionValidationException("单位特性插入锚点不唯一");
                 var offset = document.StartOffset(new NdfValueSpan(modules[0].CloseTokenIndex, modules[0].CloseTokenIndex));
                 AddReplacement(snapshot.RelativePath, new TextReplacement(offset, 0, "", "SpecialtiesList = " + operation.TargetRaw + snapshot.NewLine, operation.Summary), operation.Summary);
                 continue;
             }
-            var existing = document.FindConstructors("TDeploymentShiftModuleDescriptor");
-            var upkeep = document.FindConstructors("TUnitUpkeepModuleDescriptor");
-            var visual = document.FindConstructors("TVisualShootPositionsModuleDescriptor");
-            if (existing.Count != 0 || upkeep.Count != 1 || visual.Count != 1)
-            {
-                throw new TransactionValidationException($"{unit.DisplayName} 的前置部署插入锚点不唯一");
-            }
-
-            var upkeepOffset = document.StartOffset(new NdfValueSpan(upkeep[0].TypeTokenIndex, upkeep[0].CloseTokenIndex));
-            var visualOffset = document.StartOffset(new NdfValueSpan(visual[0].TypeTokenIndex, visual[0].CloseTokenIndex));
-            if (upkeepOffset >= visualOffset)
-            {
-                throw new TransactionValidationException($"{unit.DisplayName} 的模块顺序不支持安全插入前置部署");
-            }
-
-            var lineStart = snapshot.Text.LastIndexOf('\n', Math.Max(0, visualOffset - 1));
-            lineStart = lineStart < 0 ? 0 : lineStart + 1;
-            var indentation = snapshot.Text[lineStart..visualOffset];
-            if (indentation.Any(character => character is not (' ' or '\t')))
-            {
-                throw new TransactionValidationException($"{unit.DisplayName} 的前置部署插入缩进无法识别");
-            }
-
-            var insertion = $"TDeploymentShiftModuleDescriptor( DeploymentShiftGRU = {operation.TargetRaw} ),{snapshot.NewLine}{indentation}";
-            AddReplacement(
-                unit.Source.RelativeSourceFile,
-                new TextReplacement(visualOffset, 0, string.Empty, insertion, operation.Summary),
-                operation.Summary);
+            AddReplacement(unit.Source.RelativeSourceFile, CapabilityFields.InsertShift(document, snapshot.Text,
+                snapshot.NewLine, operation.TargetRaw, operation.Summary), operation.Summary);
         }
 
         var nameOperations = operations.Where(item => item.TargetKind == DraftTargetKind.UnitName).ToArray();
@@ -374,6 +360,7 @@ public sealed class UnitApplyPlanner(
         var experience = operations.Any(o=>o.FieldKey=="experience.type") ? ExperienceCatalog.Load(root) : null;
         experience?.Validate(operations);
         UnitCapabilities.Plan(root,operations,plannedFiles);
+        CarrierOrders.Plan(root,operations,plannedFiles);
         var pictureDependencies = Images.UnitPictures.Plan(root,operations,plannedFiles);
         foreach(var (path, bytes) in emblemDependencies) pictureDependencies[path] = bytes;
         UnitIdentityEditing.Plan(root,operations,plannedFiles);
@@ -383,6 +370,7 @@ public sealed class UnitApplyPlanner(
             finalExperience = Rules.ExperienceWorkspace.Load(root, plannedFiles.Where(f => f.Kind == FormalTextFileKind.Ndf).ToDictionary(f => f.RelativePath, f => Encoding.UTF8.GetString(f.CandidateBytes), StringComparer.OrdinalIgnoreCase));
         if(operations.Any(o=>o.TargetKind is DraftTargetKind.UnitRename or DraftTargetKind.UnitDelete)) UnitLifecycleValidation.Validate(root,plannedFiles, deletionResult);
         if (distanceExpansion is not null) DamageDistance.ValidateFinal(new Rules.DamageWorkspace(root, plannedFiles), damageOperations, distanceExpansion);
+        var capabilityGraph = CapabilityFields.ValidateFinal(root, operations, plannedFiles);
         var aviationDependencies = AviationMovement.ValidateFinal(root, workspace.Units, operations, plannedFiles);
         foreach (var dependency in aviationDependencies) pictureDependencies[dependency.Key] = dependency.Value;
         var backupId = CreateBackupId("apply");
@@ -397,14 +385,15 @@ public sealed class UnitApplyPlanner(
         var weaponSafetyMessages = new List<string>();
         var weaponSafetyDependencies = sharedMotionOnly
             ? WeaponSafety.ValidateSharedMotion(root, weaponWorkspace!, operations, plannedFiles, weaponSafetyMessages)
-            : WeaponSafety.ValidateFinal(root, plannedFiles, weaponSafetyMessages, generatedClones: true, creationOrigins);
+            : WeaponSafety.ValidatePrepared(root, plannedFiles, weaponSafetyMessages, true, creationOrigins,
+                capabilityOnly ? UnitProjectGraph.Read(root) : null, capabilityOnly ? capabilityGraph : null);
         var validation = new List<string>
         {
             $"已重新索引并确认 {operations.Count} 项草稿基线",
-            $"已构建并验证 {plannedFiles.Count} 个正式文件候选",
-            "NDF 对象签名、字段目标、引用和 NameToken 唯一性通过",
-            "战术默认 Deck 不含战略 PackIndex；引用与容量已按 P5 规则校验"
+            $"已构建并验证 {plannedFiles.Count} 个正式文件候选"
         };
+        if (nameOperations.Length > 0) validation.Add("已校验本批单位名称与 NameToken / Checked unit names and tokens in this batch");
+        if (divisionWorkspace != null) validation.Add("已校验战术师候选 / Checked tactical division candidates");
         validation.AddRange(weaponPlan.ValidationMessages);
         validation.AddRange(weaponSafetyMessages);
         validation.AddRange(structureMessages);
@@ -415,7 +404,7 @@ public sealed class UnitApplyPlanner(
             validation.Add("删除已检查明确目标及写入区段；共享资源保留 / Deletion target and patches checked; shared resources retained");
             validation.AddRange(deletionResult.Warnings);
         }
-        if (lifecycle) validation.Add("单位声明、注册与能力按当前Mod引用证据校验；提交前复查输入文件及关联草稿");
+        if (lifecycle) validation.Add("提交前将复查相关输入文件和关联草稿 / Related files and drafts will be checked again before writing");
         if (deleteNames.Count > 0) validation.Add("删除组中同单位的编辑草稿本次不写入，删除成功后随组清理；共享资源保留");
         if (finalExperience is not null)
         {
@@ -441,7 +430,17 @@ public sealed class UnitApplyPlanner(
             preparedUtc,
             allOperations.ToArray(),
             plannedFiles,
-            validation.ToArray()) { FullNdfReview = allOperations.Any(o => MissileMotion.Has(o) || MissileDebugRepair.IsRepair(o)), DeletionReview = deletionReview, DeletionWarnings = deletionResult?.Warnings.ToArray() ?? [], ObservedFiles = readSnapshot.ObservedPaths, PictureReadDependencies = pictureDependencies, WeaponReadDependencies = weaponSafetyDependencies, ReadDependencies = experience?.Dependencies ?? new(), ExperienceReview = experienceEdits?.Review(operations), UnitReadDependencies = unitReview, DraftReview = reviewInputs || operations.Any(o => AviationMovement.IsField(o.FieldKey) || o.GroupId?.StartsWith("aviation-speed:", StringComparison.Ordinal) == true) ? currentDrafts.Operations.ToArray() : null };
+            validation.ToArray())
+        {
+            DraftRevision = currentDrafts.PersistedRevision,
+            FullNdfReview = allOperations.Any(o => MissileMotion.Has(o) || MissileDebugRepair.IsRepair(o)),
+            DeletionReview = deletionReview, DeletionWarnings = deletionResult?.Warnings.ToArray() ?? [],
+            ObservedFiles = readSnapshot.ObservedPaths, PictureReadDependencies = pictureDependencies,
+            WeaponReadDependencies = weaponSafetyDependencies, ReadDependencies = experience?.Dependencies ?? new(),
+            ExperienceReview = experienceEdits?.Review(operations), UnitReadDependencies = unitReview,
+            DraftReview = reviewInputs || operations.Any(o => AviationMovement.IsField(o.FieldKey) || o.GroupId?.StartsWith("aviation-speed:", StringComparison.Ordinal) == true)
+                ? currentDrafts.Operations.ToArray() : null
+        };
     }
 
     internal static string CreateBackupId(string prefix) =>

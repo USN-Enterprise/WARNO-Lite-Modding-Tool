@@ -73,9 +73,13 @@ public sealed class UnitProjectGraph
             {
                 Projects.AnalysisMetrics.Current?.GraphFile();
                 var syntax = new NdfSyntaxDocument(text, cancellationToken: cancellationToken);
-                var starts = syntax.Tokens.Select(t => t.Start).ToHashSet();
+                bool StartsAtToken(NdfObjectInfo o)
+                {
+                    var index = syntax.TokenIndexAtOrAfter(o.CharacterOffset);
+                    return index < syntax.Tokens.Count && syntax.Tokens[index].Start == o.CharacterOffset;
+                }
                 var scan = new NdfTopLevelScanner().Scan(text, snapshot.FullPath, "units", Root, cancellationToken);
-                return new Source(path, text, syntax, scan.Objects.Where(o => starts.Contains(o.CharacterOffset)).ToArray())
+                return new Source(path, text, syntax, scan.Objects.Where(StartsAtToken).ToArray())
                     { HasScanErrors = scan.Diagnostics.Any(d => d.Severity == NdfDiagnosticSeverity.Error) };
             });
             if (deletionScope && parsed.HasScanErrors)
@@ -105,8 +109,18 @@ public sealed class UnitProjectGraph
         }
         // Relative cross-file references also carry scope evidence. Conditions,
         // for example, are private declarations in the same compilation scope.
-        var relative = Files.Values.SelectMany(f => f.Syntax.Tokens.Where(t => t.Text.StartsWith("~/", StringComparison.Ordinal) && !t.Text[2..].Contains('/'))
-            .Where(t => unique.ContainsKey(t.Text[2..])).Select(t => (Source: f.Path, Target: Normalize(unique[t.Text[2..]].RelativeSourceFile)))).Distinct().ToArray();
+        var relative = new HashSet<(string Source, string Target)>();
+        foreach (var file in Files.Values)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            foreach (var token in file.Syntax.Tokens)
+            {
+                var raw = token.Text;
+                if (raw.StartsWith("~/", StringComparison.Ordinal) && !raw.AsSpan(2).Contains('/') &&
+                    unique.TryGetValue(raw[2..], out var obj))
+                    relative.Add((file.Path, Normalize(obj.RelativeSourceFile)));
+            }
+        }
         bool changed;
         do
         {

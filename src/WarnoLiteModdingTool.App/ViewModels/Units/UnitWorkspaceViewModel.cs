@@ -25,7 +25,7 @@ public sealed partial class UnitWorkspaceViewModel : ObservableObject, IDisposab
     public void Dispose()
     {
         if (_disposed) return;
-        _disposed = true; _lifetime.Cancel(); _previewCancellation?.Cancel(); _lifetime.Dispose();
+        _disposed = true; _lifetime.Cancel(); _editorGraphs.Dispose(); _previewCancellation?.Cancel(); _lifetime.Dispose();
     }
     private const string All = "全部";
     private readonly UnitWorkspaceData _data;
@@ -725,6 +725,7 @@ public sealed partial class UnitWorkspaceViewModel : ObservableObject, IDisposab
             _previewCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime.Token);
             OnPropertyChanged(nameof(IsPreparingPreview));
             var token = _previewCancellation.Token;
+            ReleaseEditorGraph();
             return await Task.Run(() => _transactions.PrepareApplyAsync(projectRoot, operations, token), token);
         }
         catch
@@ -1072,6 +1073,10 @@ public sealed partial class UnitWorkspaceViewModel : ObservableObject, IDisposab
         var resolved = ResolvedDrafts
             .Where(item => item.Operation.ObjectName == unit.Name)
             .ToArray();
+        var capDraft = resolved.FirstOrDefault(r => r.Status == DraftResolutionStatus.Active &&
+            r.Operation.TargetKind is DraftTargetKind.UnitCapabilities or DraftTargetKind.UnitCreate)?.Operation;
+        var cap = capDraft == null ? null : capDraft.TargetKind == DraftTargetKind.UnitCreate
+            ? UnitCreation.Read(capDraft).Capabilities : UnitCapabilities.Read(capDraft);
         var nameDraft = resolved.FirstOrDefault(item => item.Operation.FieldKey == "localisation.gameName");
         Fields.Add(UnitFieldViewModel.ForName(
             unit,
@@ -1104,6 +1109,13 @@ public sealed partial class UnitWorkspaceViewModel : ObservableObject, IDisposab
                 var familyDraft = resolved.FirstOrDefault(item => item.Operation.FieldKey == familyKey && item.Status == DraftResolutionStatus.Active);
                 var familyRaw = familyDraft?.Operation.TargetRaw ?? unit.Field(familyKey)?.RawValue ?? string.Empty;
                 forceReadOnly = string.Equals(NdfSyntaxDocument.Leaf(familyRaw), "ResistanceFamily_infanterie", StringComparison.Ordinal);
+            }
+            if (cap?.Edits(field.Definition.Key) == true)
+            {
+                var raw = cap.ChangeFor(field.Definition.Key)!.After;
+                preparedField = preparedField with { DisplayValue = field.Choices.FirstOrDefault(c => c.RawValue == raw)?.Display ?? raw,
+                    RawValue = raw, Availability = UnitFieldAvailability.Editable };
+                forceReadOnly = true;
             }
             Fields.Add(UnitFieldViewModel.ForField(
                 unit,
